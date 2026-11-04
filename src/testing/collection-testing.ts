@@ -1,7 +1,11 @@
 import "fake-indexeddb/auto"
 
 import { Dexie } from "dexie"
-import { DexieCollectionRepository } from "@/infrastructure/db/dexie-collection-repository"
+import {
+  type DatabaseInput,
+  DexieCollectionRepository,
+} from "@/infrastructure/db/dexie-collection-repository"
+import { DexieSelectionHistoryRepository } from "@/infrastructure/db/dexie-selection-history-repository"
 import type { IdGenerator } from "@/lib/id"
 
 /**
@@ -10,7 +14,7 @@ import type { IdGenerator } from "@/lib/id"
  */
 
 const databaseNames = new Set<string>()
-const repositories = new Set<DexieCollectionRepository>()
+const repositories = new Set<{ close(): void }>()
 
 /** Registers and returns a unique test database name (deleted in `afterEach`). */
 export function testDatabaseName(): string {
@@ -25,11 +29,36 @@ export function createTestIdGenerator(prefix: string): IdGenerator {
   return () => `${prefix}-${++counter}`
 }
 
+/**
+ * Deterministic `RandomSource` replaying the given sequence and repeating
+ * its last value once the sequence runs out.
+ */
+export function createSequentialRandomSource(values: number[]): () => number {
+  let index = 0
+  return () => {
+    const value = values[Math.min(index, values.length - 1)]
+    index += 1
+    return value ?? 0
+  }
+}
+
 /** Opens a repository backed by a fresh fake IndexedDB database. */
 export function testRepository(
   name: string = testDatabaseName()
 ): DexieCollectionRepository {
   const repository = new DexieCollectionRepository(name)
+  repositories.add(repository)
+  return repository
+}
+
+/**
+ * Opens a selection-history repository on the same database input (name or
+ * open `WheelDatabase`) so history and collections can share one install.
+ */
+export function testSelectionHistoryRepository(
+  database: DatabaseInput = testDatabaseName()
+): DexieSelectionHistoryRepository {
+  const repository = new DexieSelectionHistoryRepository(database)
   repositories.add(repository)
   return repository
 }

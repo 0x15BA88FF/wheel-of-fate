@@ -1,0 +1,1 @@
+export const CURRENT_COLLECTION_VERSION = "1.0"

@@ -90,8 +90,9 @@ should both be clean before finishing work. There is no browser/E2E runner.
 - `enabled` / `weight` defaults (`true` / `1`) are applied **at read time**;
   stored documents only carry these keys when explicitly set.
 - Remote sources are refreshed **only manually**; a failed refresh must
-  never replace the last valid cached document (commit atomically after
-  fetch + validate).
+  never replace the last valid cached document. `SourceService.refresh`
+  upholds this by delegating to `CollectionImportService` with the
+  `replace` policy rather than writing documents itself.
 - Selection (weighted, respects enabled) must be decided **before and
   independent of** wheel animation.
 - Don't add a `metadata` field to the collection schema, or a backend/CRUD
@@ -154,6 +155,15 @@ patches have to be re-applied afterwards, and `bun run check` catches both:
 The registry also ships an unused `import * as React` in some files, which
 trips `noUnusedImports`; `bun run check:fix` removes it.
 
+## Test gotcha: Dexie and fake-indexeddb
+
+Dexie snapshots `globalThis.indexedDB` when its module is first evaluated,
+so `fake-indexeddb` has to be installed **before any import path reaches
+Dexie**. Importing `@/testing/collection-testing` installs it, but module
+evaluation follows import order — if a test file's imports reach Dexie by
+some other path first, every case fails with `MissingAPIError: IndexedDB
+API missing`. The fix is a leading bare `import "fake-indexeddb/auto"`.
+
 ## Roadmap
 
 Work proceeds one phase at a time, and **stops for the owner's review at every
@@ -166,15 +176,14 @@ phase boundary**. Do not chain phases.
   `docs/wheel-editor.md`)_
 - **3** Nested collections — surface `NestedCollectionService` in the UI.
   _(done — `docs/nested-collections.md`)_
-- **4** Sources, export and selection history.
+- **4** Sources, export and selection history. _(done —
+  `docs/sources-export-history.md`)_
 - **5** Polish and ship.
 
 ### Built but not yet surfaced in the UI
 
 Fully implemented and tested, with no controls anywhere — wire these up rather
-than writing anything new: `CollectionExportService`,
-`SelectionHistoryService`, and
-`CollectionService.getCollectionWithDefaults`.
-
-`EntryService` and the rest of `CollectionService` were wired in Phase 2;
-`NestedCollectionService` in Phase 3.
+Only `CollectionService.getCollectionWithDefaults` is still unused.
+`EntryService` and the rest of `CollectionService` were wired in Phase 2,
+`NestedCollectionService` in Phase 3, and `CollectionExportService` plus
+`SelectionHistoryService` in Phase 4.

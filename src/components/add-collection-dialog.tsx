@@ -16,6 +16,8 @@ import {
 } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import type { Collection } from "@/domain/collection/types"
+import { SourceFetchError } from "@/domain/source/errors"
+import { fetchJsonDocument } from "@/infrastructure/files/fetch-json"
 import { readJsonFile } from "@/infrastructure/files/json-file"
 
 const MAX_SHOWN_ISSUES = 5
@@ -35,7 +37,8 @@ export function AddCollectionDialog({
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  onImported: (collection: Collection) => Promise<void>
+  /** `sourceUrl` is set when the document was fetched from a URL. */
+  onImported: (collection: Collection, sourceUrl?: string) => Promise<void>
 }) {
   const { imports } = useServices()
   const [url, setUrl] = useState("")
@@ -44,6 +47,7 @@ export function AddCollectionDialog({
   const [conflict, setConflict] = useState<{
     content: unknown
     message: string
+    sourceUrl?: string
   }>()
 
   const handleOpenChange = (nextOpen: boolean) => {
@@ -56,7 +60,11 @@ export function AddCollectionDialog({
     onOpenChange(nextOpen)
   }
 
-  const runImport = async (content: unknown, policy?: ImportConflictPolicy) => {
+  const runImport = async (
+    content: unknown,
+    policy?: ImportConflictPolicy,
+    sourceUrl?: string
+  ) => {
     setPending(true)
     setErrors(undefined)
     setConflict(undefined)
@@ -66,10 +74,10 @@ export function AddCollectionDialog({
         policy === undefined ? undefined : { conflictPolicy: policy }
       )
       if (result.status === "imported") {
-        await onImported(result.collection)
+        await onImported(result.collection, sourceUrl)
         handleOpenChange(false)
       } else if (result.status === "conflict") {
-        setConflict({ content, message: result.message })
+        setConflict({ content, message: result.message, sourceUrl })
       } else {
         setErrors(result.issues)
       }
@@ -121,29 +129,21 @@ export function AddCollectionDialog({
     setConflict(undefined)
     let content: unknown
     try {
-      const response = await fetch(target, {
-        headers: { accept: "application/json" },
-      })
-      if (!response.ok) {
-        throw new Error(`The URL responded with status ${response.status}.`)
-      }
-      content = await response.json()
+      content = await fetchJsonDocument(target)
     } catch (error) {
       setPending(false)
       setErrors([
         {
           code: "INVALID_DOCUMENT",
           message:
-            error instanceof TypeError
-              ? "The URL could not be fetched. The host may block browser requests (CORS)."
-              : error instanceof Error
-                ? error.message
-                : "The URL could not be fetched.",
+            error instanceof SourceFetchError || error instanceof Error
+              ? error.message
+              : "The URL could not be fetched.",
         },
       ])
       return
     }
-    await runImport(content)
+    await runImport(content, undefined, target)
   }
 
   return (
@@ -152,8 +152,8 @@ export function AddCollectionDialog({
         <DialogHeader className="pr-10">
           <DialogTitle>Add Collection</DialogTitle>
           <DialogDescription>
-            Import an existing collection document. It is stored locally and
-            read-only.
+            Import an existing collection document. It is stored locally, and a
+            URL is remembered so you can refresh from it later.
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
@@ -224,7 +224,9 @@ export function AddCollectionDialog({
                   variant="outline"
                   size="sm"
                   disabled={pending}
-                  onClick={() => void runImport(conflict.content, "copy")}
+                  onClick={() =>
+                    void runImport(conflict.content, "copy", conflict.sourceUrl)
+                  }
                 >
                   Import as Copy
                 </Button>
@@ -232,7 +234,13 @@ export function AddCollectionDialog({
                   variant="destructive"
                   size="sm"
                   disabled={pending}
-                  onClick={() => void runImport(conflict.content, "replace")}
+                  onClick={() =>
+                    void runImport(
+                      conflict.content,
+                      "replace",
+                      conflict.sourceUrl
+                    )
+                  }
                 >
                   Replace Existing
                 </Button>

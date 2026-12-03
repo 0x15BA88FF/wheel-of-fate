@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { EllipsisVertical, Library, Plus, Upload } from "lucide-react"
+import { Download, EllipsisVertical, Library, Plus, Upload } from "lucide-react"
 import { useState } from "react"
 import {
   CollectionDialog,
@@ -35,6 +35,7 @@ import type { Collection } from "@/domain/collection/types"
 import { useAction } from "@/hooks/use-action"
 import { useCollections } from "@/hooks/use-collections"
 import { useNavigation } from "@/hooks/use-navigation"
+import { downloadJsonFile } from "@/infrastructure/files/json-file"
 import { AddCollectionDialog } from "./add-collection-dialog"
 
 /**
@@ -45,7 +46,12 @@ import { AddCollectionDialog } from "./add-collection-dialog"
  * open, so the user lands straight on the wheel.
  */
 export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
-  const { navigation, collections: collectionService } = useServices()
+  const {
+    navigation,
+    collections: collectionService,
+    exports: exportService,
+    sources: sourceService,
+  } = useServices()
   const navigationState = useNavigation()
   const { collections, loading, error } = useCollections()
   const { run, pending } = useAction()
@@ -102,6 +108,15 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
     return result.ok
   }
 
+  const exportCollection = (collectionId: string) =>
+    run(
+      async () => {
+        const exported = await exportService.exportCollection(collectionId)
+        downloadJsonFile(exported.filename, exported.json)
+      },
+      { readOnly: true }
+    )
+
   const duplicate = (collectionId: string) =>
     run(() => collectionService.duplicateCollection(collectionId), {
       success: "Collection duplicated.",
@@ -116,6 +131,9 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
     await run(
       async () => {
         await collectionService.deleteCollection(target.id)
+        // Otherwise the Sources tab keeps a record pointing at a collection
+        // that no longer exists.
+        await sourceService.forget(target.id)
         // A deleted open collection clears navigation, or truncates to the
         // nearest valid ancestor.
         await navigation.revalidate()
@@ -175,6 +193,7 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
                   disabled={pending}
                   onOpen={() => void openCollection(collection.id)}
                   onRename={() => setRenameTarget(collection)}
+                  onExport={() => void exportCollection(collection.id)}
                   onDuplicate={() => void duplicate(collection.id)}
                   onDelete={() => setDeleteTarget(collection)}
                 />
@@ -187,7 +206,12 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
       <AddCollectionDialog
         open={addOpen}
         onOpenChange={setAddOpen}
-        onImported={async (collection) => {
+        onImported={async (collection, sourceUrl) => {
+          // A URL import becomes a tracked source, so it can be refreshed
+          // later from the Sources tab.
+          if (sourceUrl !== undefined) {
+            await run(() => sourceService.register(collection.id, sourceUrl))
+          }
           await openCollection(collection.id)
         }}
       />
@@ -260,6 +284,7 @@ function CollectionRow({
   disabled,
   onOpen,
   onRename,
+  onExport,
   onDuplicate,
   onDelete,
 }: {
@@ -268,6 +293,7 @@ function CollectionRow({
   disabled: boolean
   onOpen: () => void
   onRename: () => void
+  onExport: () => void
   onDuplicate: () => void
   onDelete: () => void
 }) {
@@ -316,6 +342,10 @@ function CollectionRow({
           <DropdownMenuItem onClick={onOpen}>Open</DropdownMenuItem>
           <DropdownMenuItem onClick={onRename}>Rename…</DropdownMenuItem>
           <DropdownMenuItem onClick={onDuplicate}>Duplicate</DropdownMenuItem>
+          <DropdownMenuItem onClick={onExport}>
+            <Download />
+            Export JSON
+          </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={onDelete}

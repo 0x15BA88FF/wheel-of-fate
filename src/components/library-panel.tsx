@@ -1,15 +1,10 @@
 import { cn } from "cn"
-import { Database, Library, Monitor, Moon, Sun } from "lucide-react"
+import { Database, History, Library, Monitor, Moon, Sun } from "lucide-react"
 import { CollectionsPanel } from "@/components/collections-panel"
+import { HistoryPanel } from "@/components/history-panel"
+import { SourcesPanel } from "@/components/sources-panel"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
@@ -37,6 +32,10 @@ export function LibraryPanel({ onOpened }: { onOpened: () => void }) {
             <Database />
             Sources
           </TabsTrigger>
+          <TabsTrigger value="history" className="flex-1">
+            <History />
+            History
+          </TabsTrigger>
         </TabsList>
       </div>
       <Separator className="shrink-0" />
@@ -49,18 +48,11 @@ export function LibraryPanel({ onOpened }: { onOpened: () => void }) {
       </TabsContent>
 
       <TabsContent value="sources" className="flex min-h-0 flex-1 flex-col">
-        <Empty>
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Database />
-            </EmptyMedia>
-            <EmptyTitle>No sources yet</EmptyTitle>
-            <EmptyDescription>
-              Collections imported from a URL will appear here, with a manual
-              refresh. Not built yet.
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        <SourcesPanel />
+      </TabsContent>
+
+      <TabsContent value="history" className="flex min-h-0 flex-1 flex-col">
+        <HistoryPanel />
       </TabsContent>
 
       <Separator className="shrink-0" />

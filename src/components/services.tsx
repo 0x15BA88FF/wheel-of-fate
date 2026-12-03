@@ -7,9 +7,12 @@ import { NestedCollectionService } from "@/application/collection/nested-collect
 import { NavigationService } from "@/application/navigation/navigation-service"
 import { SelectionHistoryService } from "@/application/selection/selection-history-service"
 import { SelectionService } from "@/application/selection/selection-service"
+import { SourceService } from "@/application/source/source-service"
 import { WheelDatabase } from "@/infrastructure/db/database"
 import { DexieCollectionRepository } from "@/infrastructure/db/dexie-collection-repository"
+import { DexieCollectionSourceRepository } from "@/infrastructure/db/dexie-collection-source-repository"
 import { DexieSelectionHistoryRepository } from "@/infrastructure/db/dexie-selection-history-repository"
+import { fetchJsonDocument } from "@/infrastructure/files/fetch-json"
 import { createRevision, type Revision } from "@/lib/revision"
 
 /**
@@ -26,6 +29,7 @@ export interface AppServices {
   history: SelectionHistoryService
   exports: CollectionExportService
   nested: NestedCollectionService
+  sources: SourceService
   /** Shared "stored data changed" signal; see `useAction`. */
   revision: Revision
 }
@@ -36,18 +40,23 @@ function createAppServices(): AppServices {
   const database = new WheelDatabase()
   const collectionRepository = new DexieCollectionRepository(database)
   const historyRepository = new DexieSelectionHistoryRepository(database)
+  const sourceRepository = new DexieCollectionSourceRepository(database)
   const history = new SelectionHistoryService(historyRepository, {
     collections: collectionRepository,
   })
+  const imports = new CollectionImportService(collectionRepository)
   return {
     collections: new CollectionService(collectionRepository),
-    imports: new CollectionImportService(collectionRepository),
+    imports,
     entries: new EntryService(collectionRepository),
     navigation: new NavigationService(collectionRepository),
     selection: new SelectionService({ history }),
     history,
     exports: new CollectionExportService(collectionRepository),
     nested: new NestedCollectionService(collectionRepository),
+    sources: new SourceService(sourceRepository, imports, {
+      fetchJson: (url) => fetchJsonDocument(url),
+    }),
     revision: createRevision(),
   }
 }

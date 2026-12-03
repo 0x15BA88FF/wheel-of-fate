@@ -122,7 +122,6 @@ export function EntryDialog({
               onChange={(event) => setWeight(event.target.value)}
               aria-invalid={!weightValid}
               aria-describedby="entry-weight-hint"
-              className="max-w-32"
             />
             <p
               id="entry-weight-hint"

@@ -62,17 +62,40 @@ cannot disagree.
   which is why `WheelSegment.share` carries the exact probability
   untouched and `minimumApplied` flags when any widening happened.
 
-### Labels
+### Colour, not labels
 
-Arcs of 16 degrees or more hold their label inside, set tangentially as
-before. Narrower arcs put the label **outside the rim**, reading radially
-outward, flipped on the left half so it is never upside down.
+**The wheel carries no text at all.** Each segment is identified by colour,
+and the entries list is the legend: every row shows its segment's colour
+swatch beside the entry name and the chance of landing on it. This replaced
+labels drawn inside the arcs, which forced a clamp to 8-10 characters and
+pushed labels for narrow slices outside the rim, where they stuck out and
+constrained the drawing's geometry.
 
-That outside placement constrains the drawing: labels start at
-`CX + RADIUS + 6` and run outward, so `RADIUS` (74), the 8-character clamp
-and font size 8 together have to keep the widest possible label inside the
-240-unit viewBox, or the SVG viewport silently clips it. `RADIUS` was 80
-until that arithmetic was actually checked.
+The palette is eight hues in `src/index.css` as `--wheel-1..8`, with a
+separate set of steps for the dark surface rather than an automatic flip.
+It was validated with the data-viz validator against this app's real
+surfaces (`#ffffff` and `#0a0a0a`) and passes every check in both modes:
+lightness band, chroma floor, CVD separation (worst adjacent ΔE 9.1 light /
+8.4 dark against a ≥8 target) and normal-vision separation (worst adjacent
+ΔE 19.6 / 19.3 against a ≥15 floor).
+
+Three light-mode hues fall below 3:1 contrast on white, which obliges
+"relief" — the entries list supplies it by naming every segment in text
+beside its swatch, so identity is never colour alone.
+
+Two wheel-specific details the generic chart case does not cover:
+
+- **A wheel is a ring**, so the last segment touches the first. That pair is
+  outside the usual adjacent pairlist, so it was validated separately;
+  every candidate wrap pair clears the floors (worst: violet against blue
+  at CVD ΔE 13.0, normal-vision 16.3).
+- **A wheel cannot fold its surplus into "Other"** the way a chart series
+  set can — every segment has to stay identifiable. Past eight entries the
+  slots therefore repeat, with `assignColorIndex` nudging the one case
+  where the ring would put the same slot on both sides of the seam.
+
+A 2px gap in the surface colour separates adjacent fills, which is what
+lets neighbouring hues read apart.
 
 ### Spin targeting
 
@@ -81,9 +104,17 @@ than computing an angle from an entry's index on the assumption that every
 segment is the same size. That assumption would have been wrong the moment
 weights differed.
 
-`transform-box` is `view-box`, not `fill-box`: outside labels make the
-rotating group's bounding box asymmetric, and `fill-box` would have put the
-rotation centre somewhere other than the middle of the wheel.
+`transform-box` is `view-box`, not `fill-box`: `fill-box` derives the
+rotation centre from the rotating group's bounding box, which is not
+reliably the middle of the wheel.
+
+**The wheel itself is the spin control** — there is no Spin button, and the
+whole circle is one button, which also lets the wheel fill the working area.
+The result is not printed under the wheel either: the winner appears in a
+callout that animates in over the wheel (`.wheel-pop` in `index.css`,
+skipped under `prefers-reduced-motion`) carrying the winning colour and
+name, and is dismissed by clicking it or by spinning again. A screen-reader
+`aria-live` region announces the same result.
 
 After each spin the accumulated full turns are collapsed back into a single
 revolution, so the transform value cannot grow without bound over a long
@@ -97,9 +128,14 @@ Weight lives in the entry dialog, validated there rather than relying on
 instead of a toast. The dialog states plainly that weight is a multiplier,
 not a percentage, because that is the most likely misreading.
 
-Each row shows the resulting probability as a percentage, and the raw weight
-only when it is not the default of 1. `formatShare` reports a non-zero
-sliver as `<1%` rather than rounding it away to `0%`.
+Each row shows only the resulting chance as a percentage — the raw weight is
+not surfaced in the list, since the percentage is the thing a user actually
+wants to know. `formatShare` reports a non-zero sliver as `<1%` rather than
+rounding it away to `0%`.
+
+An entry that holds a nested collection opens it when clicked, and its row
+reads "N inside"; a plain entry opens its editor instead. Editing a nested
+entry is still available from its row menu.
 
 ## Testing
 

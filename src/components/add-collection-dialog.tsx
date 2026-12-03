@@ -214,9 +214,6 @@ export function AddCollectionDialog({
                 Import
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
-              Fetches the JSON document directly from the URL.
-            </p>
           </form>
 
           {conflict !== undefined ? (

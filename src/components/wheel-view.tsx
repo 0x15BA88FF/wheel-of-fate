@@ -1,48 +1,32 @@
-import { LoaderCircle, Play } from "lucide-react"
-import {
-  type ReactNode,
-  type TransitionEvent,
-  useEffect,
-  useRef,
-  useState,
-} from "react"
+import { type TransitionEvent, useEffect, useRef, useState } from "react"
 import { useServices } from "@/components/services"
-import { Button } from "@/components/ui/button"
 import type { Collection } from "@/domain/collection/types"
 import type {
   SelectionOutcome,
   SelectionResult,
 } from "@/domain/selection/types"
-import { layoutWheel, type WheelSegment } from "@/lib/wheel-geometry"
+import { layoutWheel, wheelColorVar } from "@/lib/wheel-geometry"
 
-const CX = 120
-const CY = 120
-const RADIUS = 74
-const INSIDE_LABEL_RADIUS = 48
-const OUTSIDE_LABEL_GAP = 6
-/**
- * Outside labels start at `CX + RADIUS + OUTSIDE_LABEL_GAP` and run
- * outward, so the radius, the clamp and the font size together have to keep
- * the widest possible label inside the 240-unit viewBox — otherwise the SVG
- * viewport clips it. 8 chars of wide glyphs at font size 8 ends near 240.
- */
+const CX = 100
+const CY = 100
+const RADIUS = 90
 const SPIN_DURATION_MS = 3200
 const FULL_TURNS = 5
 /** The pointer sits at the top of the wheel; 270 degrees in SVG angles. */
 const POINTER_DEG = 270
-/** Segment tint cycle; value = foreground fill opacity. */
-const TINTS = [0.06, 0.14, 0.22, 0.3]
-const MAX_INSIDE_LABEL = 10
-const MAX_OUTSIDE_LABEL = 8
 
 /**
  * The wheel for one collection.
  *
  * Segment arcs are proportional to each entry's share of the total weight,
- * so the picture matches the real odds. Disabled entries are left off the
- * wheel entirely, because their probability is zero. The draw itself is
- * decided by the selection service before the animation starts; the
- * animation only steers the winning segment under the pointer.
+ * so the picture matches the real odds, and each segment is identified by
+ * colour rather than by a label crammed into its arc — the entries list is
+ * the legend. Disabled entries are left off the wheel, because their
+ * probability is zero.
+ *
+ * The draw is decided by the selection service before the animation starts;
+ * the animation only steers the winning segment under the pointer. The whole
+ * wheel is the spin control.
  */
 export function WheelView({ collection }: { collection: Collection }) {
   const { selection } = useServices()
@@ -85,8 +69,11 @@ export function WheelView({ collection }: { collection: Collection }) {
     setOutcome(undefined)
   }, [signature])
 
+  const busy = spinning || drawing
+  const spinnable = segments.length > 0 && !busy
+
   const spin = async () => {
-    if (spinning || drawing) {
+    if (!spinnable) {
       return
     }
     setOutcome(undefined)
@@ -97,16 +84,10 @@ export function WheelView({ collection }: { collection: Collection }) {
       drawn = await selection.select(collection)
     } catch {
       setDrawing(false)
-      setOutcome({
-        kind: "empty",
-        collectionId: collection.id,
-        reason: "no-enabled-entries",
-      })
       return
     }
     setDrawing(false)
     if (drawn.kind === "empty") {
-      setOutcome(drawn)
       return
     }
     const target = segments.find(
@@ -146,16 +127,35 @@ export function WheelView({ collection }: { collection: Collection }) {
     }
   }
 
-  const busy = spinning || drawing
+  const winner =
+    outcome !== undefined && outcome.kind === "selected"
+      ? outcome.result
+      : undefined
+  const winningColor = segments.find(
+    (segment) => segment.entry.id === winner?.entryId
+  )?.colorIndex
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col items-center gap-4 p-4 sm:gap-5 sm:p-6">
-      <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
+    <div className="relative flex min-h-0 flex-1 flex-col p-3 sm:p-4">
+      <button
+        type="button"
+        onClick={() => void spin()}
+        disabled={!spinnable}
+        aria-label={
+          segments.length === 0
+            ? "Nothing to spin"
+            : busy
+              ? "Spinning"
+              : `Spin the wheel, ${segments.length} ${
+                  segments.length === 1 ? "entry" : "entries"
+                }`
+        }
+        className="flex min-h-0 flex-1 cursor-pointer items-center justify-center outline-none disabled:cursor-default"
+      >
         <svg
-          viewBox="0 0 240 240"
-          role="img"
-          aria-label={wheelLabel(layout.segments.length, layout.disabledCount)}
-          className="aspect-square h-full max-h-full max-w-full"
+          viewBox="0 0 200 200"
+          aria-hidden="true"
+          className="h-full max-h-full w-full max-w-full"
         >
           <g
             className={
@@ -180,113 +180,73 @@ export function WheelView({ collection }: { collection: Collection }) {
                 stroke="var(--border)"
               />
             ) : segments.length === 1 ? (
-              <>
-                <circle
-                  cx={CX}
-                  cy={CY}
-                  r={RADIUS}
-                  fill="var(--foreground)"
-                  fillOpacity={TINTS[0]}
+              <circle
+                cx={CX}
+                cy={CY}
+                r={RADIUS}
+                fill={wheelColorVar(segments[0].colorIndex)}
+              />
+            ) : (
+              segments.map((segment) => (
+                <path
+                  key={segment.entry.id}
+                  d={segmentPath(segment.startDeg, segment.endDeg)}
+                  fill={wheelColorVar(segment.colorIndex)}
+                  // A 2px gap in the surface colour separates adjacent
+                  // fills, which is what lets neighbouring hues read apart.
                   stroke="var(--background)"
                   strokeWidth={2}
+                  strokeLinejoin="round"
                 />
-                {label(segments[0], 0)}
-              </>
-            ) : (
-              segments.map((segment, index) => (
-                <g key={segment.entry.id}>
-                  <path
-                    d={segmentPath(segment.startDeg, segment.endDeg)}
-                    fill="var(--foreground)"
-                    fillOpacity={TINTS[index % TINTS.length]}
-                    stroke="var(--background)"
-                    strokeWidth={2}
-                    strokeLinejoin="round"
-                  />
-                  {label(segment, index)}
-                </g>
               ))
             )}
           </g>
           <path
-            d={`M ${CX} ${CY - RADIUS + 2} L ${CX - 6} ${CY - RADIUS - 12} L ${
-              CX + 6
-            } ${CY - RADIUS - 12} Z`}
+            d={`M ${CX} ${CY - RADIUS + 14} L ${CX - 8} ${CY - RADIUS - 4} L ${
+              CX + 8
+            } ${CY - RADIUS - 4} Z`}
             fill="var(--foreground)"
-            stroke="var(--foreground)"
+            stroke="var(--background)"
             strokeWidth={2}
             strokeLinejoin="round"
           />
         </svg>
-      </div>
-      <div className="flex w-full shrink-0 flex-col items-center gap-2">
-        <Button
-          size="lg"
-          disabled={busy || segments.length === 0}
-          onClick={() => void spin()}
-        >
-          {drawing ? (
-            <LoaderCircle aria-hidden="true" className="animate-spin" />
-          ) : (
-            <Play aria-hidden="true" />
-          )}
-          {busy ? "Spinning…" : "Spin"}
-        </Button>
-        <p
-          aria-live="polite"
-          className="min-h-5 text-center text-sm text-muted-foreground"
-        >
-          {statusMessage(outcome, layout.segments.length, layout.disabledCount)}
-        </p>
-      </div>
+      </button>
+
+      {winner !== undefined && (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
+          <button
+            type="button"
+            // Keyed on the selection event so a fresh win replays the
+            // entrance instead of silently swapping the name.
+            key={winner.id}
+            onClick={() => setOutcome(undefined)}
+            aria-label={`${winner.entry.name} wins. Dismiss.`}
+            className="wheel-pop pointer-events-auto flex max-w-full cursor-pointer flex-col items-center gap-1.5 border border-border bg-popover px-5 py-4 text-center shadow-xl outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          >
+            <span className="text-[0.65rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
+              Winner
+            </span>
+            <span className="flex min-w-0 items-center gap-2">
+              {winningColor !== undefined && (
+                <span
+                  aria-hidden="true"
+                  className="size-3 shrink-0"
+                  style={{ backgroundColor: wheelColorVar(winningColor) }}
+                />
+              )}
+              <span className="min-w-0 truncate font-heading text-xl font-semibold">
+                {winner.entry.name}
+              </span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      <span aria-live="polite" className="sr-only">
+        {winner === undefined ? "" : `${winner.entry.name} wins.`}
+      </span>
     </div>
-  )
-}
-
-function label(segment: WheelSegment, index: number): ReactNode {
-  const dimmed = segment.share < 0.02
-  if (!segment.labelFitsInside) {
-    // Narrow slices get their name outside the rim, reading radially
-    // outward, so a sliver is still identifiable.
-    const x = CX + RADIUS + OUTSIDE_LABEL_GAP
-    const flip = segment.midDeg > 90 && segment.midDeg < 270
-    return (
-      <g transform={`rotate(${segment.midDeg} ${CX} ${CY})`}>
-        <text
-          x={x}
-          y={CY}
-          transform={flip ? `rotate(180 ${x} ${CY})` : undefined}
-          textAnchor={flip ? "end" : "start"}
-          dominantBaseline="central"
-          fontSize={8}
-          fill="var(--foreground)"
-          fillOpacity={dimmed ? 0.55 : 0.8}
-        >
-          {clamp(segment.entry.name, MAX_OUTSIDE_LABEL)}
-        </text>
-      </g>
-    )
-  }
-
-  const x = CX + INSIDE_LABEL_RADIUS
-  return (
-    <g
-      key={`label-${index}`}
-      transform={`rotate(${segment.midDeg} ${CX} ${CY})`}
-    >
-      <text
-        x={x}
-        y={CY}
-        transform={`rotate(90 ${x} ${CY})`}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={9}
-        fill="var(--foreground)"
-        fillOpacity={0.9}
-      >
-        {clamp(segment.entry.name, MAX_INSIDE_LABEL)}
-      </text>
-    </g>
   )
 }
 
@@ -307,10 +267,6 @@ function segmentPath(startDeg: number, endDeg: number): string {
   ].join(" ")
 }
 
-function clamp(name: string, max: number): string {
-  return name.length > max ? `${name.slice(0, max - 1)}…` : name
-}
-
 function normalizeDeg(deg: number): number {
   return ((deg % 360) + 360) % 360
 }
@@ -323,41 +279,4 @@ function normalizeDeg(deg: number): number {
 function targetRotation(current: number, midDeg: number): number {
   const delta = normalizeDeg(POINTER_DEG - midDeg - current)
   return current + FULL_TURNS * 360 + delta
-}
-
-function wheelLabel(segmentCount: number, disabledCount: number): string {
-  if (segmentCount === 0) {
-    return "Wheel with no entries to spin."
-  }
-  const disabled =
-    disabledCount === 0 ? "" : ` ${disabledCount} disabled and not shown.`
-  return `Wheel with ${segmentCount} ${
-    segmentCount === 1 ? "entry" : "entries"
-  }.${disabled}`
-}
-
-function statusMessage(
-  outcome: SelectionOutcome | undefined,
-  segmentCount: number,
-  disabledCount: number
-): string {
-  if (outcome !== undefined) {
-    if (outcome.kind === "empty") {
-      return outcome.reason === "no-entries"
-        ? "This collection has no entries yet."
-        : "Every entry is disabled. Enable one to spin."
-    }
-    return `“${outcome.result.entry.name}” wins.`
-  }
-  if (segmentCount === 0) {
-    return disabledCount === 0
-      ? "This collection has no entries yet."
-      : "Every entry is disabled. Enable one to spin."
-  }
-  if (disabledCount > 0) {
-    return `${disabledCount} disabled ${
-      disabledCount === 1 ? "entry is" : "entries are"
-    } not on the wheel.`
-  }
-  return ""
 }

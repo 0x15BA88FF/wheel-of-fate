@@ -2,8 +2,8 @@ import { cn } from "cn"
 import {
   ArrowDown,
   ArrowUp,
-  ChevronRight,
   EllipsisVertical,
+  Layers,
   Plus,
 } from "lucide-react"
 import { type FormEvent, useState } from "react"
@@ -20,7 +20,7 @@ import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Switch } from "@/components/ui/switch"
 import type { Entry } from "@/domain/collection/types"
-import { formatShare, layoutWheel } from "@/lib/wheel-geometry"
+import { formatShare, layoutWheel, wheelColorVar } from "@/lib/wheel-geometry"
 
 export interface EntryActions {
   toggle: (entryId: string, enabled: boolean) => void
@@ -33,13 +33,13 @@ export interface EntryActions {
 }
 
 /**
- * The visual editor for the current collection: one row per entry with its
- * enable switch, name, and the odds it actually carries, plus the full set
- * of entry operations.
+ * The editor for the current collection, which doubles as the wheel's
+ * legend: each row carries the colour of its segment and the chance of
+ * landing on it, so no text has to be crammed into an arc.
  *
  * Nothing here is optimistic — rows render from the published navigation
- * state, so a rejected write simply leaves the row as it was while the
- * caller reports the error.
+ * state, so a rejected write leaves the row as it was while the caller
+ * reports the error.
  */
 export function EntriesPanel({
   state,
@@ -54,13 +54,12 @@ export function EntriesPanel({
   const [draftName, setDraftName] = useState("")
   const [adding, setAdding] = useState(false)
 
-  // Shares come from the same layout the wheel uses, so the numbers in the
-  // list and the arcs on the wheel can never disagree.
+  // Shares and colours come from the same layout the wheel uses, so the
+  // legend and the arcs can never disagree.
   const layout = layoutWheel(entries)
-  const shareByEntryId = new Map(
-    layout.segments.map((segment) => [segment.entry.id, segment.share])
+  const byEntryId = new Map(
+    layout.segments.map((segment) => [segment.entry.id, segment])
   )
-  const enabledCount = layout.segments.length
 
   const handleAdd = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -78,13 +77,6 @@ export function EntriesPanel({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-border px-3 text-xs text-muted-foreground max-lg:hidden">
-        <span>Entries</span>
-        <span className="tabular-nums">
-          {enabledCount}/{entries.length} enabled
-        </span>
-      </header>
-
       <ScrollArea className="min-h-0 flex-1">
         {entries.length === 0 ? (
           <p className="px-3 py-3 text-sm text-muted-foreground">
@@ -96,7 +88,8 @@ export function EntriesPanel({
               <EntryRow
                 key={entry.id}
                 entry={entry}
-                share={shareByEntryId.get(entry.id)}
+                share={byEntryId.get(entry.id)?.share}
+                colorIndex={byEntryId.get(entry.id)?.colorIndex}
                 isFirst={index === 0}
                 isLast={index === entries.length - 1}
                 busy={busy}
@@ -118,7 +111,7 @@ export function EntriesPanel({
           aria-label="New entry name"
           autoComplete="off"
           disabled={busy}
-          className="h-9 min-w-0 flex-1"
+          className="min-w-0 flex-1"
         />
         <Button
           type="submit"
@@ -138,6 +131,7 @@ export function EntriesPanel({
 function EntryRow({
   entry,
   share,
+  colorIndex,
   isFirst,
   isLast,
   busy,
@@ -145,13 +139,15 @@ function EntryRow({
 }: {
   entry: Entry
   share: number | undefined
+  colorIndex: number | undefined
   isFirst: boolean
   isLast: boolean
   busy: boolean
   actions: EntryActions
 }) {
   const disabled = entry.enabled === false
-  const weight = entry.weight ?? 1
+  const nested = entry.collection
+  const insideCount = nested?.entries.length
 
   return (
     <li className="group flex items-center gap-2 px-1.5 hover:bg-muted/60">
@@ -163,14 +159,35 @@ function EntryRow({
         className="shrink-0"
       />
 
+      {/* The legend swatch. Disabled entries get an outline instead of a
+          fill, because they carry no segment on the wheel. */}
+      <span
+        aria-hidden="true"
+        className={cn(
+          "size-3 shrink-0",
+          colorIndex === undefined && "border border-border"
+        )}
+        style={
+          colorIndex === undefined
+            ? undefined
+            : { backgroundColor: wheelColorVar(colorIndex) }
+        }
+      />
+
       <button
         type="button"
-        onClick={() => actions.edit(entry)}
+        // An entry holding a wheel opens it; a plain entry opens its editor.
+        onClick={() =>
+          nested === undefined ? actions.edit(entry) : actions.enter(entry.id)
+        }
         disabled={busy}
-        className="min-w-0 flex-1 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        className="min-w-0 flex-1 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <span
-          className={cn("block truncate", disabled && "text-muted-foreground")}
+          className={cn(
+            "block truncate text-sm",
+            disabled && "text-muted-foreground"
+          )}
         >
           {entry.name}
         </span>
@@ -178,26 +195,17 @@ function EntryRow({
           {disabled ? (
             <span>off the wheel</span>
           ) : (
-            <>
-              <span>{share === undefined ? "—" : formatShare(share)}</span>
-              {weight !== 1 && <span>· weight {weight}</span>}
-            </>
+            <span>{share === undefined ? "—" : formatShare(share)}</span>
+          )}
+          {insideCount !== undefined && (
+            <span className="flex items-center gap-1">
+              <span aria-hidden="true">·</span>
+              <Layers aria-hidden="true" className="size-3" />
+              {insideCount} inside
+            </span>
           )}
         </span>
       </button>
-
-      {entry.collection !== undefined && (
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label={`Open ${entry.name}`}
-          onClick={() => actions.enter(entry.id)}
-          disabled={busy}
-          className="shrink-0 text-muted-foreground"
-        >
-          <ChevronRight />
-        </Button>
-      )}
 
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -214,6 +222,11 @@ function EntryRow({
           }
         />
         <DropdownMenuContent align="end" side="bottom">
+          {nested !== undefined && (
+            <DropdownMenuItem onClick={() => actions.enter(entry.id)}>
+              Open wheel
+            </DropdownMenuItem>
+          )}
           <DropdownMenuItem onClick={() => actions.edit(entry)}>
             Edit…
           </DropdownMenuItem>

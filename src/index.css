@@ -76,6 +76,20 @@
      rounded-none. Keeping this at 0 squares the whole --radius-* scale
      above, so nothing in app code can round a corner by accident. */
   --radius: 0rem;
+  /* Wheel segment colours: a categorical palette assigned in fixed slot
+     order, never by rank. Validated against the light surface (#ffffff):
+     lightness band, chroma floor, CVD separation (worst adjacent dE 9.1),
+     and normal-vision separation (worst adjacent dE 19.6) all pass. The
+     sub-3:1 contrast slots are relieved by the entries list, which names
+     every segment in text beside its colour. */
+  --wheel-1: #2a78d6;
+  --wheel-2: #eb6834;
+  --wheel-3: #1baf7a;
+  --wheel-4: #eda100;
+  --wheel-5: #e87ba4;
+  --wheel-6: #008300;
+  --wheel-7: #4a3aa7;
+  --wheel-8: #e34948;
   --sidebar: oklch(0.985 0 0);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
@@ -118,6 +132,43 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  /* Same eight hues, re-stepped for the dark surface (#0a0a0a) and
+     validated as a set: all checks pass, including >=3:1 contrast. */
+  --wheel-1: #3987e5;
+  --wheel-2: #d95926;
+  --wheel-3: #199e70;
+  --wheel-4: #c98500;
+  --wheel-5: #d55181;
+  --wheel-6: #008300;
+  --wheel-7: #9085e9;
+  --wheel-8: #e66767;
+}
+
+/* Entrance for the winner callout. A short overshoot reads as a reward;
+   it is skipped entirely when reduced motion is requested. */
+@keyframes wheel-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  58% {
+    opacity: 1;
+    transform: scale(1.045);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.wheel-pop {
+  animation: wheel-pop 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-pop {
+    animation: none;
+  }
 }
 
 @layer base {

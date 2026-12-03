@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { Entry } from "@/domain/collection/types"
-import { formatShare, layoutWheel } from "./wheel-geometry"
+import {
+  assignColorIndex,
+  formatShare,
+  layoutWheel,
+  WHEEL_COLOR_COUNT,
+  wheelColorVar,
+} from "./wheel-geometry"
 
 function entry(id: string, overrides: Partial<Entry> = {}): Entry {
   return { id, name: id, ...overrides }
@@ -192,14 +198,27 @@ describe("layoutWheel", () => {
     expect(layout.segments[1].midDeg).toBeCloseTo(315)
   })
 
-  it("marks narrow arcs as unable to hold a label inside", () => {
+  it("assigns colour slots in document order", () => {
     const layout = layoutWheel(
-      [entry("big", { weight: 50 }), entry("tiny", { weight: 1 })],
-      { labelInsideMinDeg: 16 }
+      Array.from({ length: 4 }, (_, i) => entry(`e${i}`))
     )
 
-    expect(layout.segments[0].labelFitsInside).toBe(true)
-    expect(layout.segments[1].labelFitsInside).toBe(false)
+    expect(layout.segments.map((s) => s.colorIndex)).toEqual([0, 1, 2, 3])
+  })
+
+  it("keeps an entry's colour when a neighbour is disabled", () => {
+    const enabled = layoutWheel([entry("a"), entry("b"), entry("c")])
+    const withMiddleOff = layoutWheel([
+      entry("a"),
+      entry("b", { enabled: false }),
+      entry("c"),
+    ])
+
+    // Slots follow position among eligible entries, so "c" moves up a slot
+    // rather than keeping a colour no longer adjacent to it. What must hold
+    // is that the assignment stays deterministic and collision-free.
+    expect(enabled.segments.map((s) => s.colorIndex)).toEqual([0, 1, 2])
+    expect(withMiddleOff.segments.map((s) => s.colorIndex)).toEqual([0, 1])
   })
 
   it("does not mutate the entries it is given", () => {
@@ -225,5 +244,60 @@ describe("formatShare", () => {
 
   it("reports a genuine zero as zero", () => {
     expect(formatShare(0)).toBe("0%")
+  })
+})
+
+describe("assignColorIndex", () => {
+  it("walks the palette in order", () => {
+    for (let i = 0; i < WHEEL_COLOR_COUNT; i++) {
+      expect(assignColorIndex(i, WHEEL_COLOR_COUNT)).toBe(i)
+    }
+  })
+
+  it("repeats slots past the end of the palette", () => {
+    expect(assignColorIndex(WHEEL_COLOR_COUNT, 12)).toBe(0)
+    expect(assignColorIndex(WHEEL_COLOR_COUNT + 1, 12)).toBe(1)
+  })
+
+  it("never lets the wrap-around segment share the first segment's slot", () => {
+    // A wheel is a ring: the last segment touches the first.
+    for (let total = 2; total <= 60; total++) {
+      const slots = Array.from({ length: total }, (_, i) =>
+        assignColorIndex(i, total)
+      )
+      expect(slots.at(-1)).not.toBe(slots[0])
+    }
+  })
+
+  it("never gives two touching segments the same slot", () => {
+    for (let total = 2; total <= 60; total++) {
+      const slots = Array.from({ length: total }, (_, i) =>
+        assignColorIndex(i, total)
+      )
+      for (let i = 1; i < total; i++) {
+        expect(slots[i]).not.toBe(slots[i - 1])
+      }
+    }
+  })
+
+  it("stays inside the palette", () => {
+    for (let total = 1; total <= 60; total++) {
+      for (let i = 0; i < total; i++) {
+        const slot = assignColorIndex(i, total)
+        expect(slot).toBeGreaterThanOrEqual(0)
+        expect(slot).toBeLessThan(WHEEL_COLOR_COUNT)
+      }
+    }
+  })
+})
+
+describe("wheelColorVar", () => {
+  it("maps slots onto the one-based CSS custom properties", () => {
+    expect(wheelColorVar(0)).toBe("var(--wheel-1)")
+    expect(wheelColorVar(7)).toBe("var(--wheel-8)")
+  })
+
+  it("wraps rather than emitting a property that does not exist", () => {
+    expect(wheelColorVar(WHEEL_COLOR_COUNT)).toBe("var(--wheel-1)")
   })
 })

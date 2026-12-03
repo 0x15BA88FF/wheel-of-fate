@@ -19,9 +19,7 @@ export interface ResponsivePanelProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   title: string
-  /** Always rendered for assistive tech; `hideDescription` only hides it visually. */
   description: string
-  hideDescription?: boolean
   children: ReactNode
 }
 
@@ -38,7 +36,6 @@ export function ResponsivePanel({
   onOpenChange,
   title,
   description,
-  hideDescription = false,
   children,
 }: ResponsivePanelProps) {
   const isDesktop = useIsDesktop()
@@ -52,9 +49,7 @@ export function ResponsivePanel({
         >
           <SheetHeader className="shrink-0 p-3 pr-12">
             <SheetTitle>{title}</SheetTitle>
-            <SheetDescription className={hideDescription ? "sr-only" : ""}>
-              {description}
-            </SheetDescription>
+            <SheetDescription>{description}</SheetDescription>
           </SheetHeader>
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         </SheetContent>
@@ -69,14 +64,16 @@ export function ResponsivePanel({
       swipeDirection="down"
       showSwipeHandle
     >
-      <DrawerContent>
+      {/* A constant height rather than the content's own, so short and long
+          panels open the same amount and the overflow scrolls inside. What
+          is left above the drawer is the backdrop: tap it, or drag the
+          handle down, to dismiss. */}
+      <DrawerContent className="[--drawer-content-height:68svh]">
         {/* The swipe handle already supplies ~12px above this, so the
             header does not add its own top padding. */}
         <DrawerHeader className="px-3 pt-1 pb-2.5 text-left">
           <DrawerTitle>{title}</DrawerTitle>
-          <DrawerDescription className={hideDescription ? "sr-only" : ""}>
-            {description}
-          </DrawerDescription>
+          <DrawerDescription>{description}</DrawerDescription>
         </DrawerHeader>
         <div className="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
           {children}

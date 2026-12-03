@@ -22,12 +22,12 @@ src/lib/error-message.ts                 domain error -> user-facing message
 There is **no persistent sidebar at any width**. The working area holds only
 the wheel and its editor; everything else lives behind one button.
 
-| Region       | Mobile (< 64rem)                   | Desktop (>= 64rem)         |
-| ------------ | ---------------------------------- | -------------------------- |
-| Top bar      | breadcrumb + Library button (icon) | breadcrumb + Library       |
-| Wheel        | full width, fills the viewport     | left column, `1fr`         |
-| Entry editor | drawer, opened from a summary bar  | fixed `18rem` right column |
-| Library      | bottom drawer, swipe to dismiss    | right-hand sheet           |
+| Region       | Mobile (< 64rem)                 | Desktop (>= 64rem)         |
+| ------------ | -------------------------------- | -------------------------- |
+| Top bar      | breadcrumb + Library icon button | the same                   |
+| Wheel        | full width, fills the viewport   | left column, `1fr`         |
+| Entry editor | drawer, opened from one button   | fixed `20rem` right column |
+| Library      | bottom drawer, swipe to dismiss  | right-hand sheet           |
 
 `ResponsivePanel` is the single component behind the last two rows: it picks
 a `Drawer` or a `Sheet` from `useIsDesktop()` and renders the same children
@@ -111,6 +111,23 @@ Both pre-existing, found while verifying this phase:
   helper returning a non-optional type), and three test sites walked
   `Entry.collection` chains without accounting for the property being
   optional (now the `nestedCollection` test helper).
+
+## Overlay layering
+
+Dialogs opened from the library (create, import, rename, delete) are React
+descendants of the library sheet, and both sat on `z-50`. The sheet
+therefore covered the dialog's backdrop, which swallowed outside clicks and
+left the dialog looking like it had no scrim at all. Dialogs now sit on
+`z-[60]` with a `bg-black/50` scrim, above the sheet and drawer, so
+click-outside dismissal and input blocking work as intended.
+
+## Panel sizing
+
+The desktop sheet sizes to the viewport. The mobile drawer takes a
+**constant `68svh`** rather than its content's height, via
+`--drawer-content-height`, so short and long panels open to the same place
+and the overflow scrolls inside. The remaining space above it is backdrop:
+tap it, or drag the handle down, to dismiss.
 
 ## Visual style
 

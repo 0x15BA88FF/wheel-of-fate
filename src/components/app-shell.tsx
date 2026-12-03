@@ -34,12 +34,12 @@ export function AppShell() {
         )}
         <Button
           variant="outline"
-          size="sm"
+          size="icon-sm"
+          aria-label="Library"
           onClick={() => setLibraryOpen(true)}
           className="shrink-0"
         >
           <LibraryBig />
-          <span className="max-sm:sr-only">Library</span>
         </Button>
       </header>
 
@@ -55,8 +55,7 @@ export function AppShell() {
         open={libraryOpen}
         onOpenChange={setLibraryOpen}
         title="Library"
-        description="Your collections, remote sources and appearance."
-        hideDescription
+        description="Collections, sources and appearance."
       >
         <LibraryPanel onOpened={() => setLibraryOpen(false)} />
       </ResponsivePanel>

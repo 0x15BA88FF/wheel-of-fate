@@ -166,7 +166,7 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
           </Empty>
         ) : (
           <ScrollArea className="h-full">
-            <ul className="space-y-0.5 px-2 pb-3">
+            <ul className="pb-3">
               {collections.map((collection) => (
                 <CollectionRow
                   key={collection.id}
@@ -272,31 +272,39 @@ function CollectionRow({
   onDelete: () => void
 }) {
   return (
-    <li className="group flex items-center gap-0.5">
-      <Button
-        variant={isActive ? "secondary" : "ghost"}
-        size="sm"
+    // The row itself carries the highlight, so the actions button sits
+    // inside the selected surface rather than beside it.
+    <li
+      className={cn(
+        "group flex items-center gap-1 pr-1 pl-2.5 transition-colors",
+        isActive
+          ? "bg-secondary text-secondary-foreground"
+          : "hover:bg-muted/60"
+      )}
+    >
+      <button
+        type="button"
         disabled={disabled}
         aria-current={isActive ? "page" : undefined}
         onClick={onOpen}
-        className="min-w-0 flex-1 justify-start gap-2 px-2.5 font-normal"
+        className="flex min-w-0 flex-1 items-center gap-2 py-2.5 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50"
       >
-        <span className="min-w-0 flex-1 truncate text-left">
+        <span className="min-w-0 flex-1 truncate text-sm">
           {collection.name}
         </span>
         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
           {collection.entries.length}
         </span>
-      </Button>
+      </button>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
             <Button
               variant="ghost"
-              size="icon-xs"
+              size="icon-sm"
               aria-label={`Actions for ${collection.name}`}
               className={cn(
-                "shrink-0 text-muted-foreground",
+                "shrink-0 text-muted-foreground hover:bg-transparent",
                 "opacity-60 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 lg:opacity-0"
               )}
             >

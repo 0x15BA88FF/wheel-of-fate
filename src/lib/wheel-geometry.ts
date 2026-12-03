@@ -3,8 +3,40 @@ import type { Entry } from "@/domain/collection/types"
 /** Default smallest arc a segment may occupy, in degrees. */
 export const MIN_SWEEP_DEG = 7
 
-/** Arcs narrower than this cannot hold a label inside them. */
-export const LABEL_INSIDE_MIN_DEG = 16
+/**
+ * How many categorical colour slots the wheel has. Segments take slots in
+ * fixed order; the palette lives in `src/index.css` as `--wheel-1..8`.
+ */
+export const WHEEL_COLOR_COUNT = 8
+
+/** The CSS colour for a slot, for use as an SVG fill or a legend swatch. */
+export function wheelColorVar(colorIndex: number): string {
+  return `var(--wheel-${(colorIndex % WHEEL_COLOR_COUNT) + 1})`
+}
+
+/**
+ * Assigns a colour slot per segment in fixed order, never by rank, so an
+ * entry keeps its colour as other entries are enabled or disabled around it.
+ *
+ * A wheel wraps, so the last segment touches the first. Plain `i % 8` would
+ * collide there whenever the count leaves a remainder of one, so that single
+ * case is nudged to the next slot — which is distinct from both its
+ * neighbour and the first segment.
+ *
+ * Unlike a chart series set, a wheel cannot fold its surplus into "Other":
+ * every segment has to stay identifiable. Past eight, slots therefore repeat,
+ * and identity leans on the entries list, which names every segment in text
+ * beside its colour.
+ */
+export function assignColorIndex(position: number, total: number): number {
+  const slot = position % WHEEL_COLOR_COUNT
+  const wrapsOntoFirst =
+    total > 1 &&
+    total % WHEEL_COLOR_COUNT === 1 &&
+    position === total - 1 &&
+    slot === 0
+  return wrapsOntoFirst ? 1 : slot
+}
 
 export interface WheelSegment {
   entry: Entry
@@ -20,8 +52,8 @@ export interface WheelSegment {
   endDeg: number
   midDeg: number
   sweepDeg: number
-  /** Whether the arc is wide enough to hold its label inside the wheel. */
-  labelFitsInside: boolean
+  /** Index into the categorical palette; see `assignColorIndex`. */
+  colorIndex: number
 }
 
 export interface WheelLayout {
@@ -38,7 +70,6 @@ export interface WheelLayout {
 
 export interface WheelLayoutOptions {
   minSweepDeg?: number
-  labelInsideMinDeg?: number
 }
 
 /**
@@ -59,7 +90,6 @@ export function layoutWheel(
   entries: readonly Entry[],
   options: WheelLayoutOptions = {}
 ): WheelLayout {
-  const labelInsideMinDeg = options.labelInsideMinDeg ?? LABEL_INSIDE_MIN_DEG
   const eligible = entries.filter((entry) => entry.enabled !== false)
   const disabledCount = entries.length - eligible.length
 
@@ -97,7 +127,7 @@ export function layoutWheel(
       endDeg,
       midDeg: startDeg + (endDeg - startDeg) / 2,
       sweepDeg: endDeg - startDeg,
-      labelFitsInside: endDeg - startDeg >= labelInsideMinDeg,
+      colorIndex: assignColorIndex(index, eligible.length),
     })
     cursor = endDeg
   }

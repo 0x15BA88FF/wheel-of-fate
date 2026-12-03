@@ -125,8 +125,9 @@ phase boundary**. Do not chain phases.
 
 - **0** Reconcile docs, baseline commit. _(done)_
 - **1** Responsive shell: sheet/drawer layout, toast layer, a mutation seam so
-  service failures become visible.
-- **2** Create and edit wheels — the visual editor. The primary feature.
+  service failures become visible. _(done — `docs/ui-shell.md`)_
+- **2** Create and edit wheels — the visual editor. _(done —
+  `docs/wheel-editor.md`)_
 - **3** Nested collections — surface `NestedCollectionService` in the UI.
 - **4** Sources, export and selection history.
 - **5** Polish and ship.
@@ -135,8 +136,8 @@ phase boundary**. Do not chain phases.
 
 Fully implemented and tested, with no controls anywhere — wire these up rather
 than writing anything new: `CollectionExportService`, the whole of
-`NestedCollectionService`, `SelectionHistoryService`, and on `EntryService`
-everything except `setEntryEnabled` (`addEntry`, `editEntry`, `setEntryWeight`,
-`deleteEntry`, `duplicateEntry`, `reorderEntries`). On `CollectionService`:
-`createCollection`, `renameCollection`, `editCollectionDescription`,
-`getCollectionWithDefaults`.
+`NestedCollectionService`, `SelectionHistoryService`, and
+`CollectionService.getCollectionWithDefaults`.
+
+All of `EntryService` and the rest of `CollectionService` are wired as of
+Phase 2.

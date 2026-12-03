@@ -8,26 +8,41 @@ import {
 } from "react"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
-import type { Collection, Entry } from "@/domain/collection/types"
+import type { Collection } from "@/domain/collection/types"
 import type {
   SelectionOutcome,
   SelectionResult,
 } from "@/domain/selection/types"
+import { layoutWheel, type WheelSegment } from "@/lib/wheel-geometry"
 
-const CX = 100
-const CY = 104
-const RADIUS = 88
-const LABEL_RADIUS = 58
+const CX = 120
+const CY = 120
+const RADIUS = 74
+const INSIDE_LABEL_RADIUS = 48
+const OUTSIDE_LABEL_GAP = 6
+/**
+ * Outside labels start at `CX + RADIUS + OUTSIDE_LABEL_GAP` and run
+ * outward, so the radius, the clamp and the font size together have to keep
+ * the widest possible label inside the 240-unit viewBox — otherwise the SVG
+ * viewport clips it. 8 chars of wide glyphs at font size 8 ends near 240.
+ */
 const SPIN_DURATION_MS = 3200
 const FULL_TURNS = 5
+/** The pointer sits at the top of the wheel; 270 degrees in SVG angles. */
+const POINTER_DEG = 270
 /** Segment tint cycle; value = foreground fill opacity. */
 const TINTS = [0.06, 0.14, 0.22, 0.3]
+const MAX_INSIDE_LABEL = 10
+const MAX_OUTSIDE_LABEL = 8
 
 /**
- * The wheel for one collection. Segment sizes are equal (visual only);
- * true probability comes from the weighted selection service, whose draw
- * is decided before the animation starts and merely steers the wheel so
- * the winning segment ends under the pointer.
+ * The wheel for one collection.
+ *
+ * Segment arcs are proportional to each entry's share of the total weight,
+ * so the picture matches the real odds. Disabled entries are left off the
+ * wheel entirely, because their probability is zero. The draw itself is
+ * decided by the selection service before the animation starts; the
+ * animation only steers the winning segment under the pointer.
  */
 export function WheelView({ collection }: { collection: Collection }) {
   const { selection } = useServices()
@@ -39,10 +54,15 @@ export function WheelView({ collection }: { collection: Collection }) {
   const pendingResult = useRef<SelectionResult | undefined>(undefined)
 
   const entries = collection.entries
-  const eligibleCount = entries.filter(
-    (entry) => entry.enabled !== false
-  ).length
-  const signature = [collection.id, ...entries.map((e) => e.id)].join("|")
+  const layout = layoutWheel(entries)
+  const segments = layout.segments
+  // Changes when the wheel's geometry changes, and not when a flag flips.
+  const signature = [
+    collection.id,
+    ...entries.map(
+      (entry) => `${entry.id}:${entry.enabled !== false}:${entry.weight ?? 1}`
+    ),
+  ].join("|")
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -53,10 +73,10 @@ export function WheelView({ collection }: { collection: Collection }) {
   }, [])
 
   // Reset when the wheel geometry changes — a different collection, or
-  // entries added, removed or reordered. Deliberately NOT on every new
-  // state object: `navigation.revalidate()` publishes a fresh snapshot
-  // after each entry toggle, and keying on object identity meant every
-  // toggle wiped the announced winner and snapped the wheel back to 0.
+  // entries added, removed, reordered, re-weighted or toggled. Deliberately
+  // NOT on every new state object: `navigation.revalidate()` publishes a
+  // fresh snapshot after each edit, and keying on object identity meant
+  // every edit wiped the announced winner and snapped the wheel back to 0.
   // biome-ignore lint/correctness/useExhaustiveDependencies: `signature` is the reset trigger
   useEffect(() => {
     pendingResult.current = undefined
@@ -75,89 +95,119 @@ export function WheelView({ collection }: { collection: Collection }) {
     try {
       // The decision happens first, independent of the animation.
       drawn = await selection.select(collection)
-    } finally {
+    } catch {
       setDrawing(false)
+      setOutcome({
+        kind: "empty",
+        collectionId: collection.id,
+        reason: "no-enabled-entries",
+      })
+      return
     }
+    setDrawing(false)
     if (drawn.kind === "empty") {
       setOutcome(drawn)
       return
     }
-    const index = entries.findIndex(
-      (entry) => entry.id === drawn.result.entryId
+    const target = segments.find(
+      (segment) => segment.entry.id === drawn.result.entryId
     )
+    if (target === undefined) {
+      // The wheel is showing something older than the draw; report the
+      // result without pointing at a segment that is not there.
+      setOutcome(drawn)
+      return
+    }
     if (reducedMotion) {
       // Still aim the pointer at the winner — announcing one entry while
       // the pointer sits over another is worse than no animation.
-      setRotation(restingRotation(index, entries.length))
+      setRotation(normalizeDeg(POINTER_DEG - target.midDeg))
       setOutcome(drawn)
       return
     }
     pendingResult.current = drawn.result
     setSpinning(true)
-    setRotation(targetRotation(rotation, index, entries.length))
+    setRotation(targetRotation(rotation, target.midDeg))
   }
 
-  const handleTransitionEnd = (event: TransitionEvent<SVGSVGElement>) => {
+  const handleTransitionEnd = (event: TransitionEvent<SVGGElement>) => {
     if (!spinning || event.propertyName !== "transform") {
       return
     }
     const result = pendingResult.current
     pendingResult.current = undefined
     setSpinning(false)
+    // Collapse the accumulated full turns back into a single revolution so
+    // the transform value cannot grow without bound across many spins. The
+    // transition class is gone in the same render, so this does not animate.
+    setRotation(normalizeDeg)
     if (result !== undefined) {
       setOutcome({ kind: "selected", result })
     }
   }
 
+  const busy = spinning || drawing
+
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center gap-4 p-4 sm:gap-5 sm:p-6">
-      <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
+      <div className="flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
         <svg
-          viewBox="0 0 200 200"
+          viewBox="0 0 240 240"
           role="img"
-          aria-label={`Wheel with ${entries.length} entries.`}
-          className="aspect-square h-full max-w-full"
-          onTransitionEnd={handleTransitionEnd}
+          aria-label={wheelLabel(layout.segments.length, layout.disabledCount)}
+          className="aspect-square h-full max-h-full max-w-full"
         >
-          {entries.length === 1 ? (
-            <>
+          <g
+            className={
+              spinning
+                ? "[transform-box:view-box] [transform-origin:center] transition-transform ease-[cubic-bezier(0.15,0.66,0.2,1)]"
+                : "[transform-box:view-box] [transform-origin:center]"
+            }
+            style={{
+              transform: `rotate(${rotation}deg)`,
+              transitionDuration: spinning
+                ? `${SPIN_DURATION_MS}ms`
+                : undefined,
+            }}
+            onTransitionEnd={handleTransitionEnd}
+          >
+            {segments.length === 0 ? (
               <circle
                 cx={CX}
                 cy={CY}
                 r={RADIUS}
-                fill="var(--foreground)"
-                fillOpacity={TINTS[0]}
-                stroke="var(--background)"
-                strokeWidth={2}
+                fill="var(--muted)"
+                stroke="var(--border)"
               />
-              {/* mid-angle of a single full-circle segment */}
-              {label(entries[0], 180)}
-            </>
-          ) : entries.length > 1 ? (
-            <g
-              className={
-                spinning
-                  ? "[transform-box:fill-box] [transform-origin:center] transition-transform ease-[cubic-bezier(0.15,0.66,0.2,1)]"
-                  : "[transform-box:fill-box] [transform-origin:center]"
-              }
-              style={{
-                transform: `rotate(${rotation}deg)`,
-                transitionDuration: spinning
-                  ? `${SPIN_DURATION_MS}ms`
-                  : undefined,
-              }}
-            >
-              {segments(entries)}
-            </g>
-          ) : (
-            <circle
-              cx={CX}
-              cy={CY}
-              r={RADIUS}
-              fill="var(--muted)"
-              stroke="var(--border)"
-            />
-          )}
+            ) : segments.length === 1 ? (
+              <>
+                <circle
+                  cx={CX}
+                  cy={CY}
+                  r={RADIUS}
+                  fill="var(--foreground)"
+                  fillOpacity={TINTS[0]}
+                  stroke="var(--background)"
+                  strokeWidth={2}
+                />
+                {label(segments[0], 0)}
+              </>
+            ) : (
+              segments.map((segment, index) => (
+                <g key={segment.entry.id}>
+                  <path
+                    d={segmentPath(segment.startDeg, segment.endDeg)}
+                    fill="var(--foreground)"
+                    fillOpacity={TINTS[index % TINTS.length]}
+                    stroke="var(--background)"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                  />
+                  {label(segment, index)}
+                </g>
+              ))
+            )}
+          </g>
           <path
             d={`M ${CX} ${CY - RADIUS + 2} L ${CX - 6} ${CY - RADIUS - 12} L ${
               CX + 6
@@ -169,10 +219,10 @@ export function WheelView({ collection }: { collection: Collection }) {
           />
         </svg>
       </div>
-      <div className="flex shrink-0 flex-col items-center gap-2">
+      <div className="flex w-full shrink-0 flex-col items-center gap-2">
         <Button
           size="lg"
-          disabled={spinning || drawing || eligibleCount === 0}
+          disabled={busy || segments.length === 0}
           onClick={() => void spin()}
         >
           {drawing ? (
@@ -180,44 +230,64 @@ export function WheelView({ collection }: { collection: Collection }) {
           ) : (
             <Play aria-hidden="true" />
           )}
-          {spinning || drawing ? "Spinning…" : "Spin"}
+          {busy ? "Spinning…" : "Spin"}
         </Button>
         <p
           aria-live="polite"
           className="min-h-5 text-center text-sm text-muted-foreground"
         >
-          {outcome !== undefined
-            ? outcomeMessage(outcome)
-            : entries.length === 0
-              ? "This collection has no entries yet."
-              : "Every entry is disabled. Enable one to spin."}
+          {statusMessage(outcome, layout.segments.length, layout.disabledCount)}
         </p>
       </div>
     </div>
   )
 }
 
-function segments(entries: Entry[]): ReactNode[] {
-  const step = 360 / entries.length
-  return entries.map((entry, index) => {
-    const startDeg = index * step
-    const midDeg = startDeg + step / 2
-    const baseTint = TINTS[index % TINTS.length]
-    const tint = entry.enabled === false ? baseTint * 0.3 : baseTint
+function label(segment: WheelSegment, index: number): ReactNode {
+  const dimmed = segment.share < 0.02
+  if (!segment.labelFitsInside) {
+    // Narrow slices get their name outside the rim, reading radially
+    // outward, so a sliver is still identifiable.
+    const x = CX + RADIUS + OUTSIDE_LABEL_GAP
+    const flip = segment.midDeg > 90 && segment.midDeg < 270
     return (
-      <g key={entry.id}>
-        <path
-          d={segmentPath(startDeg, startDeg + step)}
+      <g transform={`rotate(${segment.midDeg} ${CX} ${CY})`}>
+        <text
+          x={x}
+          y={CY}
+          transform={flip ? `rotate(180 ${x} ${CY})` : undefined}
+          textAnchor={flip ? "end" : "start"}
+          dominantBaseline="central"
+          fontSize={8}
           fill="var(--foreground)"
-          fillOpacity={tint}
-          stroke="var(--background)"
-          strokeWidth={2}
-          strokeLinejoin="round"
-        />
-        {label(entry, midDeg)}
+          fillOpacity={dimmed ? 0.55 : 0.8}
+        >
+          {clamp(segment.entry.name, MAX_OUTSIDE_LABEL)}
+        </text>
       </g>
     )
-  })
+  }
+
+  const x = CX + INSIDE_LABEL_RADIUS
+  return (
+    <g
+      key={`label-${index}`}
+      transform={`rotate(${segment.midDeg} ${CX} ${CY})`}
+    >
+      <text
+        x={x}
+        y={CY}
+        transform={`rotate(90 ${x} ${CY})`}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fontSize={9}
+        fill="var(--foreground)"
+        fillOpacity={0.9}
+      >
+        {clamp(segment.entry.name, MAX_INSIDE_LABEL)}
+      </text>
+    </g>
+  )
 }
 
 function segmentPath(startDeg: number, endDeg: number): string {
@@ -237,54 +307,57 @@ function segmentPath(startDeg: number, endDeg: number): string {
   ].join(" ")
 }
 
-function label(entry: Entry, midDeg: number): ReactNode | undefined {
-  const x = CX + LABEL_RADIUS
-  return (
-    <g transform={`rotate(${midDeg} ${CX} ${CY})`}>
-      <text
-        x={x}
-        y={CY}
-        transform={`rotate(90 ${x} ${CY})`}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fontSize={9}
-        fill="var(--foreground)"
-        fillOpacity={entry.enabled === false ? 0.35 : 0.9}
-      >
-        {clampLabel(entry.name)}
-      </text>
-    </g>
-  )
+function clamp(name: string, max: number): string {
+  return name.length > max ? `${name.slice(0, max - 1)}…` : name
 }
 
-function clampLabel(name: string): string {
-  return name.length > 10 ? `${name.slice(0, 9)}…` : name
+function normalizeDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360
 }
 
 /**
- * The wheel rotation that puts the center of segment `index` under the
- * pointer, reached by always adding full turns plus a short final delta
- * so the wheel keeps spinning clockwise.
+ * The rotation that puts the centre of the winning segment under the
+ * pointer, always adding full turns plus a short final delta so the wheel
+ * keeps spinning clockwise.
  */
-/** The angle that parks segment `index` under the pointer, without turns. */
-function restingRotation(index: number, count: number): number {
-  const midDeg = index * (360 / count) + 360 / count / 2
-  const desired = 270 - midDeg
-  return ((desired % 360) + 360) % 360
-}
-
-function targetRotation(current: number, index: number, count: number): number {
-  const midDeg = index * (360 / count) + 360 / count / 2
-  const desired = 270 - midDeg // pointer sits at the top (270°)
-  const delta = (((desired - current) % 360) + 360) % 360
+function targetRotation(current: number, midDeg: number): number {
+  const delta = normalizeDeg(POINTER_DEG - midDeg - current)
   return current + FULL_TURNS * 360 + delta
 }
 
-function outcomeMessage(outcome: SelectionOutcome): string {
-  if (outcome.kind === "empty") {
-    return outcome.reason === "no-entries"
+function wheelLabel(segmentCount: number, disabledCount: number): string {
+  if (segmentCount === 0) {
+    return "Wheel with no entries to spin."
+  }
+  const disabled =
+    disabledCount === 0 ? "" : ` ${disabledCount} disabled and not shown.`
+  return `Wheel with ${segmentCount} ${
+    segmentCount === 1 ? "entry" : "entries"
+  }.${disabled}`
+}
+
+function statusMessage(
+  outcome: SelectionOutcome | undefined,
+  segmentCount: number,
+  disabledCount: number
+): string {
+  if (outcome !== undefined) {
+    if (outcome.kind === "empty") {
+      return outcome.reason === "no-entries"
+        ? "This collection has no entries yet."
+        : "Every entry is disabled. Enable one to spin."
+    }
+    return `“${outcome.result.entry.name}” wins.`
+  }
+  if (segmentCount === 0) {
+    return disabledCount === 0
       ? "This collection has no entries yet."
       : "Every entry is disabled. Enable one to spin."
   }
-  return `“${outcome.result.entry.name}” wins.`
+  if (disabledCount > 0) {
+    return `${disabledCount} disabled ${
+      disabledCount === 1 ? "entry is" : "entries are"
+    } not on the wheel.`
+  }
+  return ""
 }

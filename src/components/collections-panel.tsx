@@ -1,6 +1,10 @@
 import { cn } from "cn"
-import { EllipsisVertical, Plus } from "lucide-react"
+import { EllipsisVertical, Plus, Upload } from "lucide-react"
 import { useState } from "react"
+import {
+  CollectionDialog,
+  type CollectionDraft,
+} from "@/components/collection-dialog"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
 import {
@@ -39,6 +43,8 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
   const { collections, loading, error } = useCollections()
   const { run, pending } = useAction()
   const [addOpen, setAddOpen] = useState(false)
+  const [createOpen, setCreateOpen] = useState(false)
+  const [renameTarget, setRenameTarget] = useState<Collection>()
   const [deleteTarget, setDeleteTarget] = useState<Collection>()
 
   const activeRootId = navigationState?.rootCollectionId
@@ -50,6 +56,43 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
     if (result.ok) {
       onOpened()
     }
+  }
+
+  const createCollection = async (draft: CollectionDraft) => {
+    const result = await run(
+      () =>
+        collectionService.createCollection({
+          name: draft.name,
+          ...(draft.description === ""
+            ? {}
+            : { description: draft.description }),
+        }),
+      { success: "Collection created." }
+    )
+    if (!result.ok) {
+      return false
+    }
+    await openCollection(result.value.id)
+    return true
+  }
+
+  const renameCollection = async (draft: CollectionDraft) => {
+    const target = renameTarget
+    if (target === undefined) {
+      return false
+    }
+    const result = await run(
+      async () => {
+        await collectionService.renameCollection(target.id, draft.name)
+        await collectionService.editCollectionDescription(
+          target.id,
+          draft.description === "" ? null : draft.description
+        )
+        await navigation.revalidate()
+      },
+      { success: "Collection updated." }
+    )
+    return result.ok
   }
 
   const duplicate = (collectionId: string) =>
@@ -80,15 +123,26 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
         <h3 className="truncate text-xs font-medium text-muted-foreground">
           Your Collections
         </h3>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Add Collection"
-          onClick={() => setAddOpen(true)}
-          className="text-muted-foreground"
-        >
-          <Plus />
-        </Button>
+        <div className="flex shrink-0 items-center gap-0.5">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Import collection"
+            onClick={() => setAddOpen(true)}
+            className="text-muted-foreground"
+          >
+            <Upload />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label="New collection"
+            onClick={() => setCreateOpen(true)}
+            className="text-muted-foreground"
+          >
+            <Plus />
+          </Button>
+        </div>
       </div>
 
       <div className="min-h-0 flex-1">
@@ -98,7 +152,8 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
           <p className="px-1 text-xs text-destructive">{error}</p>
         ) : collections.length === 0 ? (
           <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-            No collections yet. Use + to import one.
+            No collections yet. Use + to create one, or the upload button to
+            import a JSON document.
           </p>
         ) : (
           <ScrollArea className="h-full">
@@ -110,6 +165,7 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
                   isActive={collection.id === activeRootId}
                   disabled={pending}
                   onOpen={() => void openCollection(collection.id)}
+                  onRename={() => setRenameTarget(collection)}
                   onDuplicate={() => void duplicate(collection.id)}
                   onDelete={() => setDeleteTarget(collection)}
                 />
@@ -126,6 +182,28 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
           await openCollection(collection.id)
         }}
       />
+
+      <CollectionDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        onSubmit={createCollection}
+      />
+
+      {renameTarget !== undefined && (
+        <CollectionDialog
+          open
+          onOpenChange={(open) => {
+            if (!open) {
+              setRenameTarget(undefined)
+            }
+          }}
+          initial={{
+            name: renameTarget.name,
+            description: renameTarget.description ?? "",
+          }}
+          onSubmit={renameCollection}
+        />
+      )}
 
       <Dialog
         open={deleteTarget !== undefined}
@@ -172,6 +250,7 @@ function CollectionRow({
   isActive,
   disabled,
   onOpen,
+  onRename,
   onDuplicate,
   onDelete,
 }: {
@@ -179,6 +258,7 @@ function CollectionRow({
   isActive: boolean
   disabled: boolean
   onOpen: () => void
+  onRename: () => void
   onDuplicate: () => void
   onDelete: () => void
 }) {
@@ -217,6 +297,7 @@ function CollectionRow({
         />
         <DropdownMenuContent align="start" side="bottom">
           <DropdownMenuItem onClick={onOpen}>Open</DropdownMenuItem>
+          <DropdownMenuItem onClick={onRename}>Rename…</DropdownMenuItem>
           <DropdownMenuItem onClick={onDuplicate}>Duplicate</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem

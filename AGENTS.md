@@ -61,8 +61,15 @@ should both be clean before finishing work. There is no browser/E2E runner.
 - **The shadcn setup is the Base UI variant, not Radix**: components in
   `src/components/ui/*` wrap `@base-ui/react` primitives and use `render={}`
   props (see `button.tsx`) instead of Radix-style `asChild`. When adding
-  components, use the shadcn CLI (`components.json` style is `base-luma`) or
+  components, use the shadcn CLI (`components.json` style is `base-lyra`) or
   mimic the existing Base UI wrappers; do not copy Radix examples from the web.
+- The style comes from the preset `buFywKm` — `base-lyra`, neutral, Inter.
+  Re-apply with `bunx shadcn apply --preset buFywKm`, and inspect any preset
+  with `bunx shadcn preset decode <code>` before applying it.
+- **`base-lyra` is square by design.** Its own components all use
+  `rounded-none`, and `--radius` is pinned to `0rem` so the whole
+  `--radius-*` scale collapses to square. Do not add `rounded-*` classes in
+  app code; there are currently none outside `src/components/ui/`.
 - `@base-ui/react` ships a full `Drawer` (with `swipeDirection`, `snapPoints`,
   a drag `handle` and a `swipe-area`) alongside `Dialog`. Reach for these
   before adding any sheet/drawer dependency — none is needed.
@@ -117,6 +124,35 @@ Settled with the project owner on 2026-12-03:
 4. **Segments** — wheel arc size is proportional to each entry's share of total
    weight, so the wheel tells the truth about the odds. Needs a minimum
    readable arc, with labels moved outside the arc when they cannot fit.
+5. **Square, not rounded** — no rounded corners anywhere. Adopted by switching
+   from `base-luma` to the `base-lyra` preset rather than by overriding a
+   rounded style, so the components and the app agree instead of fighting.
+
+## Demo fixture
+
+`public/demo/dinner-roulette.json` is a valid collection document for manual
+testing. It deliberately covers weights (0.2 up to 3), a disabled entry, three
+nested sub-wheels, and a share small enough to trigger the wheel's
+minimum-arc floor and an outside label.
+
+Being under `public/` it is served in dev and copied into `dist`, so it can
+be loaded either by picking the file from disk or by pasting
+`http://localhost:5173/demo/dinner-roulette.json` into the URL field — which
+exercises the fetch path too. Delete the folder to stop shipping it.
+
+## After `shadcn apply` or `shadcn add`
+
+Applying a preset overwrites every file in `src/components/ui/`. Two local
+patches have to be re-applied afterwards, and `bun run check` catches both:
+
+- `ui/sonner.tsx` ships reading the theme from `next-themes`. This app has
+  its own `ThemeProvider`, so point it back at `@/components/theme-provider`
+  and `bun remove next-themes`.
+- `ui/label.tsx` needs its `biome-ignore lint/a11y/noLabelWithoutControl`
+  comment back.
+
+The registry also ships an unused `import * as React` in some files, which
+trips `noUnusedImports`; `bun run check:fix` removes it.
 
 ## Roadmap
 

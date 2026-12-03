@@ -77,14 +77,14 @@ export function EntryDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="overscroll-contain sm:max-w-sm">
-        <DialogHeader>
+        <DialogHeader className="pr-10">
           <DialogTitle>Edit entry</DialogTitle>
           <DialogDescription>
             Weight is a multiplier, not a percentage: an entry with weight 2 is
             twice as likely as one with weight 1.
           </DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" onSubmit={(e) => void handleSubmit(e)}>
+        <form className="grid gap-3" onSubmit={(e) => void handleSubmit(e)}>
           <div className="grid gap-1.5">
             <Label htmlFor="entry-name">Name</Label>
             <Input

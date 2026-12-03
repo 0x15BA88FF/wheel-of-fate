@@ -112,6 +112,25 @@ Both pre-existing, found while verifying this phase:
   `Entry.collection` chains without accounting for the property being
   optional (now the `nestedCollection` test helper).
 
+## Visual style
+
+The style is the shadcn preset `buFywKm`: `base-lyra`, neutral, Inter.
+
+It is **square throughout** — `base-lyra`'s own components use
+`rounded-none`, and `--radius` is pinned to `0rem` so every
+`rounded-sm`..`rounded-4xl` collapses to a square corner. There are no
+`rounded-*` classes in app code at all, only in `src/components/ui/`.
+
+This replaced an inconsistent state: `--radius` was already `0rem` under the
+previous `base-luma` style, whose components all ask for generous radii, so
+every `rounded-*` silently resolved to square while the handful of
+`rounded-full` elements stayed round. Switching the preset made the
+components and the intent agree rather than fighting.
+
+Panel chrome follows `base-lyra`'s own spacing, with local overrides only
+where the drawer needs them — its swipe handle already supplies ~12px above
+the header, so the drawer header adds no top padding of its own.
+
 ## Not done yet
 
 - The wheel still draws equal-sized segments; proportional geometry is

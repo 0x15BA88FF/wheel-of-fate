@@ -50,7 +50,7 @@ export function ResponsivePanel({
           side="right"
           className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
         >
-          <SheetHeader className="shrink-0 gap-1 p-4 pr-14">
+          <SheetHeader className="shrink-0 p-3 pr-12">
             <SheetTitle>{title}</SheetTitle>
             <SheetDescription className={hideDescription ? "sr-only" : ""}>
               {description}
@@ -70,7 +70,9 @@ export function ResponsivePanel({
       showSwipeHandle
     >
       <DrawerContent>
-        <DrawerHeader className="gap-1 pb-3 text-left">
+        {/* The swipe handle already supplies ~12px above this, so the
+            header does not add its own top padding. */}
+        <DrawerHeader className="px-3 pt-1 pb-2.5 text-left">
           <DrawerTitle>{title}</DrawerTitle>
           <DrawerDescription className={hideDescription ? "sr-only" : ""}>
             {description}

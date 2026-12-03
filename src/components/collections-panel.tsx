@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { EllipsisVertical, Plus, Upload } from "lucide-react"
+import { EllipsisVertical, Library, Plus, Upload } from "lucide-react"
 import { useState } from "react"
 import {
   CollectionDialog,
@@ -23,6 +23,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { Collection } from "@/domain/collection/types"
 import { useAction } from "@/hooks/use-action"
@@ -119,45 +126,47 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
-        <h3 className="truncate text-xs font-medium text-muted-foreground">
-          Your Collections
-        </h3>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="Import collection"
-            onClick={() => setAddOpen(true)}
-            className="text-muted-foreground"
-          >
-            <Upload />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label="New collection"
-            onClick={() => setCreateOpen(true)}
-            className="text-muted-foreground"
-          >
-            <Plus />
-          </Button>
-        </div>
+      <div className="flex shrink-0 items-center gap-2 p-3">
+        <Button
+          size="sm"
+          onClick={() => setCreateOpen(true)}
+          className="min-w-0 flex-1"
+        >
+          <Plus />
+          New collection
+        </Button>
+        <Button
+          variant="outline"
+          size="icon-sm"
+          aria-label="Import a collection from a file or URL"
+          onClick={() => setAddOpen(true)}
+          className="shrink-0 text-muted-foreground"
+        >
+          <Upload />
+        </Button>
       </div>
 
-      <div className="min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col">
         {loading && collections.length === 0 ? (
-          <p className="px-1 text-xs text-muted-foreground">Loading…</p>
+          <p className="px-3 text-sm text-muted-foreground">Loading…</p>
         ) : error !== undefined ? (
-          <p className="px-1 text-xs text-destructive">{error}</p>
+          <p className="px-3 text-sm text-destructive">{error}</p>
         ) : collections.length === 0 ? (
-          <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-            No collections yet. Use + to create one, or the upload button to
-            import a JSON document.
-          </p>
+          <Empty>
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <Library />
+              </EmptyMedia>
+              <EmptyTitle>No collections yet</EmptyTitle>
+              <EmptyDescription>
+                Create one to start building a wheel, or import an existing JSON
+                document.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
           <ScrollArea className="h-full">
-            <ul className="space-y-0.5 pb-4">
+            <ul className="space-y-0.5 px-2 pb-3">
               {collections.map((collection) => (
                 <CollectionRow
                   key={collection.id}
@@ -270,7 +279,7 @@ function CollectionRow({
         disabled={disabled}
         aria-current={isActive ? "page" : undefined}
         onClick={onOpen}
-        className="min-w-0 flex-1 justify-start gap-2 rounded-2xl px-2.5 font-normal"
+        className="min-w-0 flex-1 justify-start gap-2 px-2.5 font-normal"
       >
         <span className="min-w-0 flex-1 truncate text-left">
           {collection.name}

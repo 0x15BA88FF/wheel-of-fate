@@ -14,7 +14,7 @@ import { useTheme } from "@/components/theme-provider"
 /**
  * Deviates from the shadcn default, which reads the theme from
  * `next-themes`: this app ships its own `ThemeProvider`, so the dependency
- * would be redundant.
+ * would be redundant. Re-apply this after running `shadcn apply`.
  */
 const Toaster = ({ ...props }: ToasterProps) => {
   const { theme } = useTheme()

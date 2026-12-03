@@ -91,7 +91,7 @@ export function EntriesPanel({
             No entries yet. Add the first one below.
           </p>
         ) : (
-          <ul className="p-1.5">
+          <ul className="p-2">
             {entries.map((entry, index) => (
               <EntryRow
                 key={entry.id}
@@ -154,7 +154,7 @@ function EntryRow({
   const weight = entry.weight ?? 1
 
   return (
-    <li className="group flex items-center gap-2 rounded-xl px-1.5 hover:bg-muted/60">
+    <li className="group flex items-center gap-2 px-1.5 hover:bg-muted/60">
       <Switch
         checked={!disabled}
         onCheckedChange={(checked) => actions.toggle(entry.id, checked)}
@@ -167,7 +167,7 @@ function EntryRow({
         type="button"
         onClick={() => actions.edit(entry)}
         disabled={busy}
-        className="min-w-0 flex-1 rounded-lg py-2 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50 lg:py-1.5"
+        className="min-w-0 flex-1 py-1.5 text-left text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
       >
         <span
           className={cn("block truncate", disabled && "text-muted-foreground")}

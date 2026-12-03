@@ -1,0 +1,73 @@
+{
+  "version": "1.0",
+  "id": "demo-dinner-roulette",
+  "name": "Dinner Roulette",
+  "description": "A demo wheel: weights, a disabled entry, and three nested sub-wheels.",
+  "entries": [
+    {
+      "id": "italian",
+      "name": "Italian",
+      "description": "Weighted 3, so it takes a visibly larger slice.",
+      "weight": 3,
+      "collection": {
+        "version": "1.0",
+        "id": "demo-italian",
+        "name": "Italian",
+        "entries": [
+          { "id": "margherita", "name": "Margherita" },
+          { "id": "carbonara", "name": "Carbonara", "weight": 2 },
+          { "id": "lasagne", "name": "Lasagne" },
+          { "id": "gnocchi", "name": "Gnocchi", "weight": 0.5 }
+        ]
+      }
+    },
+    {
+      "id": "japanese",
+      "name": "Japanese",
+      "weight": 2,
+      "collection": {
+        "version": "1.0",
+        "id": "demo-japanese",
+        "name": "Japanese",
+        "entries": [
+          { "id": "ramen", "name": "Ramen", "weight": 2 },
+          { "id": "sushi", "name": "Sushi" },
+          { "id": "katsu", "name": "Katsu curry" },
+          { "id": "udon", "name": "Udon", "enabled": false }
+        ]
+      }
+    },
+    {
+      "id": "west-african",
+      "name": "West African",
+      "weight": 2,
+      "collection": {
+        "version": "1.0",
+        "id": "demo-west-african",
+        "name": "West African",
+        "entries": [
+          { "id": "jollof", "name": "Jollof rice", "weight": 3 },
+          { "id": "waakye", "name": "Waakye" },
+          { "id": "banku", "name": "Banku and tilapia" },
+          { "id": "red-red", "name": "Red red" }
+        ]
+      }
+    },
+    {
+      "id": "leftovers",
+      "name": "Leftovers",
+      "description": "Deliberately tiny, to show the minimum-arc floor and an outside label.",
+      "weight": 0.2
+    },
+    {
+      "id": "takeaway",
+      "name": "Takeaway",
+      "description": "Disabled, so it is listed but kept off the wheel.",
+      "enabled": false
+    },
+    {
+      "id": "cook-something-new",
+      "name": "Cook something new"
+    }
+  ]
+}

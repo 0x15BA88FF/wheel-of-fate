@@ -149,18 +149,18 @@ export function AddCollectionDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="overscroll-contain sm:max-w-md">
-        <DialogHeader>
+        <DialogHeader className="pr-10">
           <DialogTitle>Add Collection</DialogTitle>
           <DialogDescription>
             Import an existing collection document. It is stored locally and
             read-only.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid gap-4">
+        <div className="grid gap-3">
           <label
             htmlFor="add-collection-file-input"
             className={cn(
-              "relative flex min-h-24 flex-col items-center justify-center gap-1 rounded-3xl border border-dashed border-border bg-input/30 px-4 py-5 text-center text-sm transition-[background-color,box-shadow]",
+              "relative flex min-h-20 flex-col items-center justify-center gap-0.5 border border-dashed border-border bg-input/30 px-4 py-4 text-center text-sm transition-[background-color,box-shadow]",
               "focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/30",
               pending
                 ? "cursor-not-allowed opacity-50"
@@ -220,9 +220,9 @@ export function AddCollectionDialog({
           </form>
 
           {conflict !== undefined ? (
-            <div className="rounded-2xl border border-border bg-muted/40 p-3 text-sm">
+            <div className="border border-border bg-muted/40 p-2.5 text-sm">
               <p className="min-w-0 break-words">{conflict.message}</p>
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-wrap gap-2">
                 <Button
                   variant="outline"
                   size="sm"
@@ -255,7 +255,7 @@ function IssuesBlock({ issues }: { issues: ImportIssue[] }): ReactNode {
   return (
     <div
       role="alert"
-      className="rounded-2xl border border-destructive/30 bg-destructive/5 p-3"
+      className="border border-destructive/30 bg-destructive/5 p-2.5"
     >
       <ul className="grid gap-1">
         {shown.map((issue) => (

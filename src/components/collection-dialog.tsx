@@ -68,7 +68,7 @@ export function CollectionDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="overscroll-contain sm:max-w-sm">
-        <DialogHeader>
+        <DialogHeader className="pr-10">
           <DialogTitle>
             {isEdit ? "Edit collection" : "New collection"}
           </DialogTitle>
@@ -78,7 +78,7 @@ export function CollectionDialog({
               : "Create an empty collection, then add entries to it."}
           </DialogDescription>
         </DialogHeader>
-        <form className="grid gap-4" onSubmit={(e) => void handleSubmit(e)}>
+        <form className="grid gap-3" onSubmit={(e) => void handleSubmit(e)}>
           <div className="grid gap-1.5">
             <Label htmlFor="collection-name">Name</Label>
             <Input

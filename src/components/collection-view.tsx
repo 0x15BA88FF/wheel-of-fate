@@ -9,6 +9,15 @@ import { EntryDialog, type EntryDraft } from "@/components/entry-dialog"
 import { ResponsivePanel } from "@/components/responsive-panel"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog"
 import type { Entry } from "@/domain/collection/types"
 import { useAction } from "@/hooks/use-action"
 import { useIsDesktop } from "@/hooks/use-media-query"
@@ -27,11 +36,16 @@ import { WheelView } from "./wheel-view"
  * only the wheel and its entries.
  */
 export function CollectionView({ state }: { state: NavigationState }) {
-  const { navigation, entries: entryService } = useServices()
+  const {
+    navigation,
+    entries: entryService,
+    nested: nestedService,
+  } = useServices()
   const { run, pending } = useAction()
   const isDesktop = useIsDesktop()
   const [entriesOpen, setEntriesOpen] = useState(false)
   const [editingEntry, setEditingEntry] = useState<Entry>()
+  const [flattenTarget, setFlattenTarget] = useState<Entry>()
 
   // Addresses are derived from the navigation path so entry operations
   // always target the collection currently being viewed at its depth.
@@ -91,6 +105,30 @@ export function CollectionView({ state }: { state: NavigationState }) {
       setEntriesOpen(false)
       void run(() => navigation.enter(entryId), { readOnly: true })
     },
+    convertToWheel: (entry) => {
+      // The inner wheel takes the entry's name, so the UI never shows two
+      // competing names for the same thing.
+      void mutate(
+        () =>
+          nestedService.convertEntryToNested(entryRef(entry.id), {
+            name: entry.name,
+          }),
+        `“${entry.name}” is now a wheel.`
+      )
+    },
+    removeWheel: (entry) => setFlattenTarget(entry),
+  }
+
+  const confirmFlatten = async () => {
+    const target = flattenTarget
+    if (target === undefined) {
+      return
+    }
+    setFlattenTarget(undefined)
+    await mutate(
+      () => nestedService.removeNestedCollection(entryRef(target.id)),
+      `Inner wheel removed from “${target.name}”.`
+    )
   }
 
   const saveEntry = async (draft: EntryDraft): Promise<boolean> => {
@@ -107,11 +145,60 @@ export function CollectionView({ state }: { state: NavigationState }) {
       if (draft.weight !== (target.weight ?? 1)) {
         await entryService.setEntryWeight(ref, draft.weight)
       }
+      // Keep an inner wheel's own name in step with its entry. The document
+      // format stores both, but only the entry name is ever shown, so
+      // letting them drift would leave a stale name in exported JSON.
+      if (target.collection !== undefined && draft.name !== target.name) {
+        await nestedService.editNestedCollection(ref, { name: draft.name })
+      }
     })
     return result.ok
   }
 
   const panel = <EntriesPanel state={state} actions={actions} busy={pending} />
+
+  const flattenDialog = (
+    <Dialog
+      open={flattenTarget !== undefined}
+      onOpenChange={(open: boolean) => {
+        if (!open) {
+          setFlattenTarget(undefined)
+        }
+      }}
+    >
+      <DialogContent showCloseButton={false} className="sm:max-w-xs">
+        <DialogHeader>
+          <DialogTitle>
+            Remove the wheel inside{" "}
+            {flattenTarget !== undefined ? `“${flattenTarget.name}”` : ""}?
+          </DialogTitle>
+          <DialogDescription>
+            {flattenTarget?.collection === undefined
+              ? null
+              : flattenTarget.collection.entries.length === 0
+                ? "The entry stays, and becomes a plain entry again."
+                : `Its ${flattenTarget.collection.entries.length} inner ${
+                    flattenTarget.collection.entries.length === 1
+                      ? "entry"
+                      : "entries"
+                  } will be deleted. The entry itself stays, and becomes a plain entry again. This can’t be undone.`}
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <DialogClose render={<Button variant="outline" size="sm" />}>
+            Cancel
+          </DialogClose>
+          <Button
+            variant="destructive"
+            size="sm"
+            onClick={() => void confirmFlatten()}
+          >
+            Remove wheel
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
 
   const entryDialog = editingEntry !== undefined && (
     <EntryDialog
@@ -133,7 +220,7 @@ export function CollectionView({ state }: { state: NavigationState }) {
   if (isDesktop) {
     return (
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_20rem]">
-        <WheelView collection={collection} />
+        <WheelView collection={collection} onDescend={actions.enter} />
         <aside
           aria-label="Entries"
           className="flex min-h-0 flex-col border-l border-border"
@@ -141,13 +228,14 @@ export function CollectionView({ state }: { state: NavigationState }) {
           {panel}
         </aside>
         {entryDialog}
+        {flattenDialog}
       </div>
     )
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <WheelView collection={collection} />
+      <WheelView collection={collection} onDescend={actions.enter} />
       <div className="shrink-0 border-t border-border p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button
           variant="outline"
@@ -167,6 +255,7 @@ export function CollectionView({ state }: { state: NavigationState }) {
         {panel}
       </ResponsivePanel>
       {entryDialog}
+      {flattenDialog}
     </div>
   )
 }

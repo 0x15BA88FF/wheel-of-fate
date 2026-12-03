@@ -1,5 +1,7 @@
+import { Layers } from "lucide-react"
 import { type TransitionEvent, useEffect, useRef, useState } from "react"
 import { useServices } from "@/components/services"
+import { Button } from "@/components/ui/button"
 import type { Collection } from "@/domain/collection/types"
 import type {
   SelectionOutcome,
@@ -28,7 +30,14 @@ const POINTER_DEG = 270
  * the animation only steers the winning segment under the pointer. The whole
  * wheel is the spin control.
  */
-export function WheelView({ collection }: { collection: Collection }) {
+export function WheelView({
+  collection,
+  onDescend,
+}: {
+  collection: Collection
+  /** Descends into the winning entry's own wheel, when it has one. */
+  onDescend?: (entryId: string) => void
+}) {
   const { selection } = useServices()
   const [rotation, setRotation] = useState(0)
   const [spinning, setSpinning] = useState(false)
@@ -131,9 +140,16 @@ export function WheelView({ collection }: { collection: Collection }) {
     outcome !== undefined && outcome.kind === "selected"
       ? outcome.result
       : undefined
-  const winningColor = segments.find(
+  const winningSegment = segments.find(
     (segment) => segment.entry.id === winner?.entryId
-  )?.colorIndex
+  )
+  const winningColor = winningSegment?.colorIndex
+  // Decision 2: a win on an entry that holds a wheel is announced and
+  // *offered*; descending is the user's choice, never automatic.
+  const canDescend =
+    winner !== undefined &&
+    onDescend !== undefined &&
+    winningSegment?.entry.collection !== undefined
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col p-3 sm:p-4">
@@ -215,14 +231,11 @@ export function WheelView({ collection }: { collection: Collection }) {
 
       {winner !== undefined && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
-          <button
-            type="button"
+          <div
             // Keyed on the selection event so a fresh win replays the
             // entrance instead of silently swapping the name.
             key={winner.id}
-            onClick={() => setOutcome(undefined)}
-            aria-label={`${winner.entry.name} wins. Dismiss.`}
-            className="wheel-pop pointer-events-auto flex max-w-full cursor-pointer flex-col items-center gap-1.5 border border-border bg-popover px-5 py-4 text-center shadow-xl outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="wheel-pop pointer-events-auto flex max-w-full flex-col items-center gap-2 border border-border bg-popover px-5 py-4 text-center shadow-xl"
           >
             <span className="text-[0.65rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
               Winner
@@ -239,7 +252,29 @@ export function WheelView({ collection }: { collection: Collection }) {
                 {winner.entry.name}
               </span>
             </span>
-          </button>
+            <div className="flex items-center gap-1.5">
+              {canDescend && (
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setOutcome(undefined)
+                    onDescend?.(winner.entryId)
+                  }}
+                >
+                  <Layers />
+                  Spin inside
+                </Button>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setOutcome(undefined)}
+                className="text-muted-foreground"
+              >
+                Dismiss
+              </Button>
+            </div>
+          </div>
         </div>
       )}
 

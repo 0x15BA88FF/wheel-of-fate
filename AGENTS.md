@@ -165,15 +165,16 @@ phase boundary**. Do not chain phases.
 - **2** Create and edit wheels — the visual editor. _(done —
   `docs/wheel-editor.md`)_
 - **3** Nested collections — surface `NestedCollectionService` in the UI.
+  _(done — `docs/nested-collections.md`)_
 - **4** Sources, export and selection history.
 - **5** Polish and ship.
 
 ### Built but not yet surfaced in the UI
 
 Fully implemented and tested, with no controls anywhere — wire these up rather
-than writing anything new: `CollectionExportService`, the whole of
-`NestedCollectionService`, `SelectionHistoryService`, and
+than writing anything new: `CollectionExportService`,
+`SelectionHistoryService`, and
 `CollectionService.getCollectionWithDefaults`.
 
-All of `EntryService` and the rest of `CollectionService` are wired as of
-Phase 2.
+`EntryService` and the rest of `CollectionService` were wired in Phase 2;
+`NestedCollectionService` in Phase 3.

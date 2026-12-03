@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { CollectionService } from "@/application/collection/collection-service"
 import { EntryService } from "@/application/collection/entry-service"
+import { NestedCollectionService } from "@/application/collection/nested-collection-service"
 import { NavigationService } from "@/application/navigation/navigation-service"
 import { SelectionService } from "@/application/selection/selection-service"
+import { parseCollectionDocument } from "@/domain/collection/validation"
 import { layoutWheel } from "@/lib/wheel-geometry"
 import { testRepository } from "@/testing/collection-testing"
 
@@ -150,5 +152,232 @@ describe("editor flow", () => {
       copyId,
       stored?.entries[1].id,
     ])
+  })
+})
+
+/**
+ * Phase 3: the nesting operations exactly as the editor performs them.
+ */
+describe("nesting flow", () => {
+  let repository: ReturnType<typeof testRepository>
+  let collections: CollectionService
+  let entries: EntryService
+  let navigation: NavigationService
+  let nested: NestedCollectionService
+
+  beforeEach(() => {
+    repository = testRepository()
+    collections = new CollectionService(repository)
+    entries = new EntryService(repository)
+    navigation = new NavigationService(repository)
+    nested = new NestedCollectionService(repository)
+  })
+
+  const root = async (name = "Root") => {
+    const created = await collections.createCollection({ name })
+    await navigation.openRoot(created.id)
+    return {
+      id: created.id,
+      parent: { collectionId: created.id, entryPath: [] },
+    }
+  }
+
+  it("turns a plain entry into a wheel, then builds inside it", async () => {
+    const { id, parent } = await root()
+    const entryId = await entries.addEntry(parent, { name: "Italian" })
+
+    await nested.convertEntryToNested(
+      { ...parent, entryId },
+      {
+        name: "Italian",
+      }
+    )
+    await navigation.revalidate()
+
+    let state = navigation.getState()
+    expect(state?.currentCollection.entries[0].collection).toBeDefined()
+    // The inner wheel takes the entry's name, as the UI passes it.
+    expect(state?.currentCollection.entries[0].collection?.name).toBe("Italian")
+
+    // Descend and add entries at depth 1.
+    await navigation.enter(entryId)
+    const inner = { collectionId: id, entryPath: [entryId] }
+    await entries.addEntry(inner, { name: "Pizza" })
+    await entries.addEntry(inner, { name: "Pasta" })
+    await navigation.revalidate()
+
+    state = navigation.getState()
+    expect(state?.depth).toBe(1)
+    expect(state?.currentCollection.entries.map((e) => e.name)).toEqual([
+      "Pizza",
+      "Pasta",
+    ])
+    expect(state?.path.map((step) => step.entry.name)).toEqual(["Italian"])
+
+    await navigation.goBack()
+    expect(navigation.getState()?.depth).toBe(0)
+  })
+
+  it("nests several levels deep", async () => {
+    const { id, parent } = await root()
+    const a = await entries.addEntry(parent, { name: "A" })
+    await nested.convertEntryToNested({ ...parent, entryId: a }, { name: "A" })
+
+    const level1 = { collectionId: id, entryPath: [a] }
+    const b = await entries.addEntry(level1, { name: "B" })
+    await nested.convertEntryToNested({ ...level1, entryId: b }, { name: "B" })
+
+    const level2 = { collectionId: id, entryPath: [a, b] }
+    await entries.addEntry(level2, { name: "C" })
+
+    await navigation.revalidate()
+    await navigation.enter(a)
+    await navigation.enter(b)
+
+    const state = navigation.getState()
+    expect(state?.depth).toBe(2)
+    expect(state?.currentCollection.entries.map((e) => e.name)).toEqual(["C"])
+    expect(state?.path.map((step) => step.entry.name)).toEqual(["A", "B"])
+  })
+
+  it("refuses to give an entry a second wheel", async () => {
+    const { parent } = await root()
+    const entryId = await entries.addEntry(parent, { name: "One" })
+    await nested.convertEntryToNested({ ...parent, entryId }, { name: "One" })
+
+    await expect(
+      nested.convertEntryToNested({ ...parent, entryId }, { name: "One" })
+    ).rejects.toThrow()
+  })
+
+  it("removes an inner wheel, keeping the entry and its other properties", async () => {
+    const { id, parent } = await root()
+    const entryId = await entries.addEntry(parent, {
+      name: "Keep me",
+      weight: 4,
+      enabled: false,
+    })
+    await nested.convertEntryToNested(
+      { ...parent, entryId },
+      { name: "Keep me" }
+    )
+    await entries.addEntry(
+      { collectionId: id, entryPath: [entryId] },
+      { name: "Doomed" }
+    )
+
+    await nested.removeNestedCollection({ ...parent, entryId })
+
+    const stored = await collections.getCollection(id)
+    const entry = stored?.entries[0]
+    expect(entry?.collection).toBeUndefined()
+    expect(entry?.name).toBe("Keep me")
+    expect(entry?.weight).toBe(4)
+    expect(entry?.enabled).toBe(false)
+  })
+
+  it("lands navigation on the nearest valid ancestor when the wheel it was inside is removed", async () => {
+    const { parent } = await root()
+    const entryId = await entries.addEntry(parent, { name: "Inner" })
+    await nested.convertEntryToNested({ ...parent, entryId }, { name: "Inner" })
+    await navigation.revalidate()
+    await navigation.enter(entryId)
+    expect(navigation.getState()?.depth).toBe(1)
+
+    await nested.removeNestedCollection({ ...parent, entryId })
+    await navigation.revalidate()
+
+    expect(navigation.getState()?.depth).toBe(0)
+  })
+
+  it("renames the inner wheel along with its entry", async () => {
+    const { id, parent } = await root()
+    const entryId = await entries.addEntry(parent, { name: "Old" })
+    const ref = { ...parent, entryId }
+    await nested.convertEntryToNested(ref, { name: "Old" })
+
+    // The editor's save path: rename the entry, then the wheel with it.
+    await entries.editEntry(ref, { name: "New" })
+    await nested.editNestedCollection(ref, { name: "New" })
+
+    const stored = await collections.getCollection(id)
+    expect(stored?.entries[0].name).toBe("New")
+    expect(stored?.entries[0].collection?.name).toBe("New")
+  })
+
+  it("selects a nesting entry without descending into it", async () => {
+    const { parent } = await root()
+    const entryId = await entries.addEntry(parent, { name: "Only" })
+    await nested.convertEntryToNested({ ...parent, entryId }, { name: "Only" })
+    await entries.addEntry(
+      { collectionId: parent.collectionId, entryPath: [entryId] },
+      { name: "Hidden" }
+    )
+    await navigation.revalidate()
+
+    const state = navigation.getState()
+    const selection = new SelectionService()
+    const outcome = await selection.select(
+      state?.currentCollection ?? {
+        version: "1.0",
+        id: "x",
+        name: "x",
+        entries: [],
+      }
+    )
+
+    // Decision 2: the engine reports the nesting entry and never walks in.
+    expect(outcome.kind).toBe("selected")
+    if (outcome.kind === "selected") {
+      expect(outcome.result.entry.name).toBe("Only")
+      // The result carries the subtree, which is what lets the UI offer
+      // "Spin inside" rather than guessing.
+      expect(outcome.result.entry.collection?.entries[0].name).toBe("Hidden")
+    }
+    expect(navigation.getState()?.depth).toBe(0)
+  })
+
+  it("keeps entries with the same id in different wheels distinct", async () => {
+    const { id, parent } = await root()
+    const a = await entries.addEntry(parent, { name: "Branch A" })
+    const b = await entries.addEntry(parent, { name: "Branch B" })
+    await nested.convertEntryToNested({ ...parent, entryId: a }, { name: "A" })
+    await nested.convertEntryToNested({ ...parent, entryId: b }, { name: "B" })
+
+    await entries.addEntry(
+      { collectionId: id, entryPath: [a] },
+      { name: "in A" }
+    )
+    await entries.addEntry(
+      { collectionId: id, entryPath: [b] },
+      { name: "in B" }
+    )
+    await navigation.revalidate()
+
+    await navigation.enter(a)
+    expect(
+      navigation.getState()?.currentCollection.entries.map((e) => e.name)
+    ).toEqual(["in A"])
+    await navigation.goToRoot()
+    await navigation.enter(b)
+    expect(
+      navigation.getState()?.currentCollection.entries.map((e) => e.name)
+    ).toEqual(["in B"])
+  })
+
+  it("exports a converted wheel as a valid nested document", async () => {
+    const { id, parent } = await root("Exportable")
+    const entryId = await entries.addEntry(parent, { name: "Sub" })
+    await nested.convertEntryToNested({ ...parent, entryId }, { name: "Sub" })
+    await entries.addEntry(
+      { collectionId: id, entryPath: [entryId] },
+      { name: "Leaf" }
+    )
+
+    const stored = await collections.getCollection(id)
+    const parsed = parseCollectionDocument(structuredClone(stored))
+
+    expect(parsed.success).toBe(true)
+    expect(stored?.entries[0].collection?.version).toBe("1.0")
   })
 })

@@ -30,6 +30,10 @@ export interface EntryActions {
   remove: (entryId: string) => void
   move: (entryId: string, direction: -1 | 1) => void
   enter: (entryId: string) => void
+  /** Gives a terminal entry a wheel of its own. */
+  convertToWheel: (entry: Entry) => void
+  /** Asks to drop an entry's wheel, keeping the entry itself. */
+  removeWheel: (entry: Entry) => void
 }
 
 /**
@@ -233,6 +237,18 @@ function EntryRow({
           <DropdownMenuItem onClick={() => actions.duplicate(entry.id)}>
             Duplicate
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          {nested === undefined ? (
+            <DropdownMenuItem onClick={() => actions.convertToWheel(entry)}>
+              <Layers />
+              Turn into a wheel
+            </DropdownMenuItem>
+          ) : (
+            <DropdownMenuItem onClick={() => actions.removeWheel(entry)}>
+              <Layers />
+              Remove inner wheel…
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={isFirst}

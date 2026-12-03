@@ -1,21 +1,31 @@
-import { ArrowLeft, ChevronRight } from "lucide-react"
-import { Fragment } from "react"
+import { ListChecks } from "lucide-react"
+import { useState } from "react"
 import type {
   CollectionRef,
   EntryRef,
 } from "@/application/collection/addresses"
 import type { NavigationState } from "@/application/navigation/types"
+import { ResponsivePanel } from "@/components/responsive-panel"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
+import { useAction } from "@/hooks/use-action"
+import { useIsDesktop } from "@/hooks/use-media-query"
 import { EntriesPanel } from "./entries-panel"
 import { WheelView } from "./wheel-view"
 
 /**
- * The working-area view of one opened collection: the wheel for the
- * current navigation level plus a minimal entries panel on the side.
+ * The working-area view of one opened collection.
+ *
+ * On desktop the entry editor sits permanently beside the wheel. Below the
+ * `lg` breakpoint it moves into a drawer opened from a summary bar, so the
+ * wheel keeps the full width of a phone screen instead of sharing it with a
+ * cramped list.
  */
 export function CollectionView({ state }: { state: NavigationState }) {
   const { navigation, entries: entryService } = useServices()
+  const { run } = useAction()
+  const isDesktop = useIsDesktop()
+  const [entriesOpen, setEntriesOpen] = useState(false)
 
   // Addresses are derived from the navigation path so entry operations
   // always target the collection currently being viewed at its depth.
@@ -25,62 +35,69 @@ export function CollectionView({ state }: { state: NavigationState }) {
     entryPath: [...entryPath],
   }
 
+  const entries = state.currentCollection.entries
+  const enabledCount = entries.filter((entry) => entry.enabled !== false).length
+
   const toggleEntryEnabled = async (entryId: string, enabled: boolean) => {
     const entry: EntryRef = { ...parent, entryId }
-    await entryService.setEntryEnabled(entry, enabled)
-    // Publishes fresh collection snapshots for wheel and panel alike.
-    await navigation.revalidate()
+    await run(async () => {
+      await entryService.setEntryEnabled(entry, enabled)
+      // Publishes fresh collection snapshots for wheel and panel alike.
+      await navigation.revalidate()
+    })
+  }
+
+  const enterEntry = (entryId: string) =>
+    void run(() => navigation.enter(entryId), { readOnly: true })
+
+  const panel = (
+    <EntriesPanel
+      state={state}
+      onToggle={toggleEntryEnabled}
+      onEnter={enterEntry}
+    />
+  )
+
+  if (isDesktop) {
+    return (
+      <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_18rem]">
+        <WheelView collection={state.currentCollection} />
+        <aside
+          aria-label="Entries"
+          className="flex min-h-0 flex-col border-l border-border"
+        >
+          {panel}
+        </aside>
+      </div>
+    )
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-1 overflow-hidden border-b border-border px-3">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <WheelView collection={state.currentCollection} />
+      <div className="shrink-0 border-t border-border p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button
-          variant="ghost"
-          size="icon-xs"
-          aria-label="Go Back"
-          disabled={!state.canGoBack}
-          onClick={() => void navigation.goBack()}
-          className="shrink-0 text-muted-foreground"
+          variant="outline"
+          onClick={() => setEntriesOpen(true)}
+          className="w-full justify-between font-normal"
         >
-          <ArrowLeft />
+          <span className="flex items-center gap-2">
+            <ListChecks />
+            Entries
+          </span>
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {enabledCount}/{entries.length} enabled
+          </span>
         </Button>
-        <nav
-          aria-label="Breadcrumb"
-          className="flex min-w-0 items-center gap-1 overflow-x-auto"
-        >
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void navigation.goToDepth(0)}
-            aria-current={state.depth === 0 || undefined}
-            className="shrink-0 max-w-48 px-2 font-normal"
-          >
-            <span className="truncate">{state.rootCollection.name}</span>
-          </Button>
-          {state.path.map((step, index) => (
-            <Fragment key={step.entry.id}>
-              <ChevronRight
-                aria-hidden="true"
-                className="size-3 shrink-0 text-muted-foreground/60"
-              />
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => void navigation.goToDepth(index + 1)}
-                aria-current={index === state.depth - 1 || undefined}
-                className="shrink-0 max-w-48 px-2 font-normal"
-              >
-                <span className="truncate">{step.entry.name}</span>
-              </Button>
-            </Fragment>
-          ))}
-        </nav>
-      </header>
-      <div className="grid min-h-0 flex-1 lg:grid-cols-[1fr_18rem]">
-        <WheelView collection={state.currentCollection} />
-        <EntriesPanel state={state} onToggle={toggleEntryEnabled} />
       </div>
+      <ResponsivePanel
+        open={entriesOpen}
+        onOpenChange={setEntriesOpen}
+        title="Entries"
+        description={`${enabledCount} of ${entries.length} enabled in ${state.currentCollection.name}.`}
+      >
+        {panel}
+      </ResponsivePanel>
     </div>
   )
 }

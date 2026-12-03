@@ -1,6 +1,5 @@
-import { AppSidebar } from "@/components/app-sidebar"
+import { AppShell } from "@/components/app-shell"
 import { ServicesProvider } from "@/components/services"
-import { WorkingArea } from "@/components/working-area"
 
 export function App() {
   return (
@@ -11,16 +10,7 @@ export function App() {
       >
         Skip to working area
       </a>
-      <div className="flex h-svh overflow-hidden">
-        <main
-          id="working-area"
-          className="min-w-0 flex-1"
-          aria-label="Working area"
-        >
-          <WorkingArea />
-        </main>
-        <AppSidebar />
-      </div>
+      <AppShell />
     </ServicesProvider>
   )
 }

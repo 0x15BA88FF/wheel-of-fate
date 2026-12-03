@@ -38,6 +38,12 @@ export function WheelView({ collection }: { collection: Collection }) {
   const [reducedMotion, setReducedMotion] = useState(false)
   const pendingResult = useRef<SelectionResult | undefined>(undefined)
 
+  const entries = collection.entries
+  const eligibleCount = entries.filter(
+    (entry) => entry.enabled !== false
+  ).length
+  const signature = [collection.id, ...entries.map((e) => e.id)].join("|")
+
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)")
     const update = () => setReducedMotion(query.matches)
@@ -46,22 +52,18 @@ export function WheelView({ collection }: { collection: Collection }) {
     return () => query.removeEventListener("change", update)
   }, [])
 
-  // Navigation into another collection resets the wheel so segments and
-  // the result stay in sync with what is shown. The dependency is the
-  // collection identity itself; the reset intentionally re-runs on every
-  // collection change.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset on collection identity change
+  // Reset when the wheel geometry changes — a different collection, or
+  // entries added, removed or reordered. Deliberately NOT on every new
+  // state object: `navigation.revalidate()` publishes a fresh snapshot
+  // after each entry toggle, and keying on object identity meant every
+  // toggle wiped the announced winner and snapped the wheel back to 0.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `signature` is the reset trigger
   useEffect(() => {
     pendingResult.current = undefined
     setSpinning(false)
     setRotation(0)
     setOutcome(undefined)
-  }, [collection])
-
-  const entries = collection.entries
-  const eligibleCount = entries.filter(
-    (entry) => entry.enabled !== false
-  ).length
+  }, [signature])
 
   const spin = async () => {
     if (spinning || drawing) {
@@ -80,13 +82,16 @@ export function WheelView({ collection }: { collection: Collection }) {
       setOutcome(drawn)
       return
     }
-    if (reducedMotion) {
-      setOutcome(drawn)
-      return
-    }
     const index = entries.findIndex(
       (entry) => entry.id === drawn.result.entryId
     )
+    if (reducedMotion) {
+      // Still aim the pointer at the winner — announcing one entry while
+      // the pointer sits over another is worse than no animation.
+      setRotation(restingRotation(index, entries.length))
+      setOutcome(drawn)
+      return
+    }
     pendingResult.current = drawn.result
     setSpinning(true)
     setRotation(targetRotation(rotation, index, entries.length))
@@ -105,7 +110,7 @@ export function WheelView({ collection }: { collection: Collection }) {
   }
 
   return (
-    <div className="flex min-h-0 flex-col items-center gap-5 p-6">
+    <div className="flex min-h-0 flex-1 flex-col items-center gap-4 p-4 sm:gap-5 sm:p-6">
       <div className="flex min-h-0 flex-1 items-center justify-center overflow-hidden">
         <svg
           viewBox="0 0 200 200"
@@ -261,6 +266,13 @@ function clampLabel(name: string): string {
  * pointer, reached by always adding full turns plus a short final delta
  * so the wheel keeps spinning clockwise.
  */
+/** The angle that parks segment `index` under the pointer, without turns. */
+function restingRotation(index: number, count: number): number {
+  const midDeg = index * (360 / count) + 360 / count / 2
+  const desired = 270 - midDeg
+  return ((desired % 360) + 360) % 360
+}
+
 function targetRotation(current: number, index: number, count: number): number {
   const midDeg = index * (360 / count) + 360 / count / 2
   const desired = 270 - midDeg // pointer sits at the top (270°)

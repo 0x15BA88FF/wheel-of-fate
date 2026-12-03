@@ -7,6 +7,7 @@ import { parseJsonDocument } from "@/infrastructure/files/json-document"
 import {
   createTestIdGenerator,
   deleteTestDatabases,
+  nestedCollection,
   testRepository,
 } from "@/testing/collection-testing"
 import { CollectionExportService } from "./collection-export-service"
@@ -263,7 +264,7 @@ describe("CollectionImportService", () => {
     const repository = testRepository()
     const service = new CollectionImportService(repository)
     const document = deepSample()
-    document.entries[0].collection.version = "9.9"
+    nestedCollection(document.entries[0]).version = "9.9"
 
     const result = await service.importCollection(document)
 
@@ -304,8 +305,9 @@ describe("CollectionImportService", () => {
     })
 
     const document = deepSample()
-    document.entries[0].collection.entries[0].collection.entries[0].description =
-      "Preserved override"
+    nestedCollection(
+      nestedCollection(document.entries[0]).entries[0]
+    ).entries[0].description = "Preserved override"
     const result = await service.importCollection(document, {
       conflictPolicy: "copy",
     })

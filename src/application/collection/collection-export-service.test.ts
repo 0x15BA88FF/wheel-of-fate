@@ -4,6 +4,7 @@ import type { Collection } from "@/domain/collection/types"
 import { parseJsonDocument } from "@/infrastructure/files/json-document"
 import {
   deleteTestDatabases,
+  nestedCollection,
   testRepository,
 } from "@/testing/collection-testing"
 import {
@@ -111,7 +112,7 @@ describe("CollectionExportService", () => {
     for (const level of [1, 2, 3, 4]) {
       expect(node.id).toBe(`level-${level}`)
       if (level < 4) {
-        node = node.entries[0].collection
+        node = nestedCollection(node.entries[0])
       }
     }
     expect(node.entries[0].id).toBe("leaf")

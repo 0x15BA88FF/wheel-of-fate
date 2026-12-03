@@ -1,6 +1,7 @@
 import "fake-indexeddb/auto"
 
 import { Dexie } from "dexie"
+import type { Collection, Entry } from "@/domain/collection/types"
 import {
   type DatabaseInput,
   DexieCollectionRepository,
@@ -73,4 +74,17 @@ export async function deleteTestDatabases(): Promise<void> {
     await Dexie.delete(name)
   }
   databaseNames.clear()
+}
+
+/**
+ * The collection embedded in an entry, for tests that walk a known
+ * hierarchy. `Entry.collection` is optional on the domain type, so this
+ * turns "the test author knows it is there" into one explicit throw rather
+ * than a non-null assertion at every step of a chain.
+ */
+export function nestedCollection(entry: Entry): Collection {
+  if (entry.collection === undefined) {
+    throw new Error(`Entry "${entry.id}" has no nested collection.`)
+  }
+  return entry.collection
 }

@@ -1,13 +1,16 @@
 import { createContext, type ReactNode, useContext, useRef } from "react"
+import { CollectionExportService } from "@/application/collection/collection-export-service"
 import { CollectionImportService } from "@/application/collection/collection-import-service"
 import { CollectionService } from "@/application/collection/collection-service"
 import { EntryService } from "@/application/collection/entry-service"
+import { NestedCollectionService } from "@/application/collection/nested-collection-service"
 import { NavigationService } from "@/application/navigation/navigation-service"
 import { SelectionHistoryService } from "@/application/selection/selection-history-service"
 import { SelectionService } from "@/application/selection/selection-service"
 import { WheelDatabase } from "@/infrastructure/db/database"
 import { DexieCollectionRepository } from "@/infrastructure/db/dexie-collection-repository"
 import { DexieSelectionHistoryRepository } from "@/infrastructure/db/dexie-selection-history-repository"
+import { createRevision, type Revision } from "@/lib/revision"
 
 /**
  * The set of application services the UI works against. Built once on
@@ -20,6 +23,11 @@ export interface AppServices {
   entries: EntryService
   navigation: NavigationService
   selection: SelectionService
+  history: SelectionHistoryService
+  exports: CollectionExportService
+  nested: NestedCollectionService
+  /** Shared "stored data changed" signal; see `useAction`. */
+  revision: Revision
 }
 
 const ServicesContext = createContext<AppServices | undefined>(undefined)
@@ -37,6 +45,10 @@ function createAppServices(): AppServices {
     entries: new EntryService(collectionRepository),
     navigation: new NavigationService(collectionRepository),
     selection: new SelectionService({ history }),
+    history,
+    exports: new CollectionExportService(collectionRepository),
+    nested: new NestedCollectionService(collectionRepository),
+    revision: createRevision(),
   }
 }
 

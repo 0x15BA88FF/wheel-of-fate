@@ -1,0 +1,85 @@
+import type { ReactNode } from "react"
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { useIsDesktop } from "@/hooks/use-media-query"
+
+export interface ResponsivePanelProps {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  title: string
+  /** Always rendered for assistive tech; `hideDescription` only hides it visually. */
+  description: string
+  hideDescription?: boolean
+  children: ReactNode
+}
+
+/**
+ * One panel, two containers: a bottom drawer that can be swiped on touch
+ * viewports, and a right-hand sheet on desktop.
+ *
+ * Both come from `@base-ui/react`, which is already the primitive behind
+ * every `ui/*` component here — so the responsive behaviour needs no extra
+ * dependency, and the content inside is written once.
+ */
+export function ResponsivePanel({
+  open,
+  onOpenChange,
+  title,
+  description,
+  hideDescription = false,
+  children,
+}: ResponsivePanelProps) {
+  const isDesktop = useIsDesktop()
+
+  if (isDesktop) {
+    return (
+      <Sheet open={open} onOpenChange={onOpenChange}>
+        <SheetContent
+          side="right"
+          className="flex w-full flex-col gap-0 p-0 sm:max-w-md"
+        >
+          <SheetHeader className="shrink-0 gap-1 p-4 pr-14">
+            <SheetTitle>{title}</SheetTitle>
+            <SheetDescription className={hideDescription ? "sr-only" : ""}>
+              {description}
+            </SheetDescription>
+          </SheetHeader>
+          <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        </SheetContent>
+      </Sheet>
+    )
+  }
+
+  return (
+    <Drawer
+      open={open}
+      onOpenChange={onOpenChange}
+      swipeDirection="down"
+      showSwipeHandle
+    >
+      <DrawerContent>
+        <DrawerHeader className="gap-1 pb-3 text-left">
+          <DrawerTitle>{title}</DrawerTitle>
+          <DrawerDescription className={hideDescription ? "sr-only" : ""}>
+            {description}
+          </DrawerDescription>
+        </DrawerHeader>
+        <div className="flex min-h-0 flex-1 flex-col pb-[env(safe-area-inset-bottom)]">
+          {children}
+        </div>
+      </DrawerContent>
+    </Drawer>
+  )
+}

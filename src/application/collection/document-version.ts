@@ -25,9 +25,12 @@ export interface DocumentVersionIssue {
 
 const VERSION_PATTERN = /^(\d+)\.(\d+)$/
 
-function parseVersion(
-  version: string
-): { major: number; minor: number } | undefined {
+interface DocumentVersion {
+  major: number
+  minor: number
+}
+
+function parseVersion(version: string): DocumentVersion | undefined {
   const match = VERSION_PATTERN.exec(version)
   if (match === null) {
     return undefined
@@ -38,12 +41,20 @@ function parseVersion(
   }
 }
 
-const supportedVersion = parseVersion(CURRENT_COLLECTION_VERSION)
-if (supportedVersion === undefined) {
-  throw new Error(
-    `CURRENT_COLLECTION_VERSION "${CURRENT_COLLECTION_VERSION}" is not in "major.minor" format.`
-  )
+/**
+ * Parses a version that must be well-formed. Keeping the guard inside a
+ * function gives the result a non-optional type; TypeScript does not carry
+ * a module-level `undefined` check into the function bodies below.
+ */
+function requireVersion(value: string): DocumentVersion {
+  const parsed = parseVersion(value)
+  if (parsed === undefined) {
+    throw new Error(`Version "${value}" is not in "major.minor" format.`)
+  }
+  return parsed
 }
+
+const supportedVersion = requireVersion(CURRENT_COLLECTION_VERSION)
 
 /** Whether a document version is importable by this build. */
 export function isSupportedDocumentVersion(version: string): boolean {

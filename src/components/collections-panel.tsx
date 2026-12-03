@@ -21,49 +21,62 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import type { Collection } from "@/domain/collection/types"
+import { useAction } from "@/hooks/use-action"
 import { useCollections } from "@/hooks/use-collections"
 import { useNavigation } from "@/hooks/use-navigation"
 import { AddCollectionDialog } from "./add-collection-dialog"
 
 /**
- * The sidebar's collections content: the entry point for adding a
- * collection (upload / URL) and the list of every stored top-level
- * collection for opening, duplicating or deleting.
+ * The collection library: add a collection (upload / URL) and open,
+ * duplicate or delete any stored top-level collection.
+ *
+ * `onOpened` lets the containing panel dismiss itself once a collection is
+ * open, so the user lands straight on the wheel.
  */
-export function CollectionsPanel() {
+export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
   const { navigation, collections: collectionService } = useServices()
   const navigationState = useNavigation()
-  const { collections, loading, error, refresh } = useCollections()
+  const { collections, loading, error } = useCollections()
+  const { run, pending } = useAction()
   const [addOpen, setAddOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<Collection>()
 
   const activeRootId = navigationState?.rootCollectionId
 
   const openCollection = async (collectionId: string) => {
-    await navigation.openRoot(collectionId)
+    const result = await run(() => navigation.openRoot(collectionId), {
+      readOnly: true,
+    })
+    if (result.ok) {
+      onOpened()
+    }
   }
 
-  const duplicate = async (collectionId: string) => {
-    await collectionService.duplicateCollection(collectionId)
-    await refresh()
-  }
+  const duplicate = (collectionId: string) =>
+    run(() => collectionService.duplicateCollection(collectionId), {
+      success: "Collection duplicated.",
+    })
 
   const confirmDelete = async () => {
     const target = deleteTarget
     if (target === undefined) {
       return
     }
-    await collectionService.deleteCollection(target.id)
     setDeleteTarget(undefined)
-    // A deleted open collection clears navigation (or truncates to the
-    // nearest valid ancestor) and publishes fresh state.
-    await navigation.revalidate()
-    await refresh()
+    await run(
+      async () => {
+        await collectionService.deleteCollection(target.id)
+        // A deleted open collection clears navigation, or truncates to the
+        // nearest valid ancestor.
+        await navigation.revalidate()
+      },
+      { success: `“${target.name}” deleted.` }
+    )
   }
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="mb-3 flex shrink-0 items-center justify-between gap-2">
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="mb-2 flex shrink-0 items-center justify-between gap-2">
         <h3 className="truncate text-xs font-medium text-muted-foreground">
           Your Collections
         </h3>
@@ -85,16 +98,17 @@ export function CollectionsPanel() {
           <p className="px-1 text-xs text-destructive">{error}</p>
         ) : collections.length === 0 ? (
           <p className="px-1 text-xs leading-relaxed text-muted-foreground">
-            No Collections yet. Click + to add one.
+            No collections yet. Use + to import one.
           </p>
         ) : (
-          <ScrollArea className="min-h-0">
-            <ul className="space-y-0.5">
+          <ScrollArea className="h-full">
+            <ul className="space-y-0.5 pb-4">
               {collections.map((collection) => (
                 <CollectionRow
                   key={collection.id}
                   collection={collection}
                   isActive={collection.id === activeRootId}
+                  disabled={pending}
                   onOpen={() => void openCollection(collection.id)}
                   onDuplicate={() => void duplicate(collection.id)}
                   onDelete={() => setDeleteTarget(collection)}
@@ -109,7 +123,6 @@ export function CollectionsPanel() {
         open={addOpen}
         onOpenChange={setAddOpen}
         onImported={async (collection) => {
-          await refresh()
           await openCollection(collection.id)
         }}
       />
@@ -157,12 +170,14 @@ export function CollectionsPanel() {
 function CollectionRow({
   collection,
   isActive,
+  disabled,
   onOpen,
   onDuplicate,
   onDelete,
 }: {
   collection: Collection
   isActive: boolean
+  disabled: boolean
   onOpen: () => void
   onDuplicate: () => void
   onDelete: () => void
@@ -172,6 +187,7 @@ function CollectionRow({
       <Button
         variant={isActive ? "secondary" : "ghost"}
         size="sm"
+        disabled={disabled}
         aria-current={isActive ? "page" : undefined}
         onClick={onOpen}
         className="min-w-0 flex-1 justify-start gap-2 rounded-2xl px-2.5 font-normal"
@@ -192,7 +208,7 @@ function CollectionRow({
               aria-label={`Actions for ${collection.name}`}
               className={cn(
                 "shrink-0 text-muted-foreground",
-                "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
+                "opacity-60 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100 lg:opacity-0"
               )}
             >
               <EllipsisVertical />

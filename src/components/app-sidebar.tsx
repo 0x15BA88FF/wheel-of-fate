@@ -1,6 +1,7 @@
 import { cn } from "cn"
 import { Database, Library, Monitor, Moon, Sun, SunMoon } from "lucide-react"
 import { type CSSProperties, useState } from "react"
+import { CollectionsPanel } from "@/components/collections-panel"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import {
@@ -156,10 +157,14 @@ export function AppSidebar() {
             <section.icon className="size-4 text-muted-foreground" />
             <h2 className="truncate text-sm font-semibold">{section.label}</h2>
           </header>
-          <div className="flex-1 overflow-y-auto p-4">
-            <p className="text-xs leading-relaxed text-muted-foreground">
-              {section.description}
-            </p>
+          <div className="min-h-0 flex-1 flex-col">
+            {section.id === "collections" ? (
+              <CollectionsPanel />
+            ) : (
+              <p className="text-xs leading-relaxed text-muted-foreground">
+                {section.description}
+              </p>
+            )}
           </div>
         </div>
       </div>

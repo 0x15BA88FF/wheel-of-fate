@@ -1,6 +1,13 @@
-import { Database, Link2, RefreshCw, TriangleAlert } from "lucide-react"
+import {
+  Database,
+  EllipsisVertical,
+  RefreshCw,
+  TriangleAlert,
+} from "lucide-react"
+
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
+import { Hint } from "@/components/hint"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
 import {
@@ -200,11 +207,7 @@ function SourceRow({
   onForget: () => void
 }) {
   return (
-    <li className="group flex items-start gap-2 px-2.5 py-2.5 hover:bg-muted/60">
-      <Link2
-        aria-hidden="true"
-        className="mt-0.5 size-3.5 shrink-0 text-muted-foreground"
-      />
+    <li className="group flex items-center gap-2 px-2.5 py-2.5 hover:bg-muted/60">
       <div className="min-w-0 flex-1">
         <p className="truncate text-sm">{name ?? "Unknown collection"}</p>
         <p
@@ -230,16 +233,18 @@ function SourceRow({
           </p>
         )}
       </div>
-      <Button
-        variant="ghost"
-        size="icon-sm"
-        aria-label={`Refresh ${name ?? "collection"}`}
-        disabled={busy}
-        onClick={onRefresh}
-        className="shrink-0 text-muted-foreground"
-      >
-        <RefreshCw />
-      </Button>
+      <Hint label="Refresh from the URL">
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={`Refresh ${name ?? "collection"}`}
+          disabled={busy}
+          onClick={onRefresh}
+          className="shrink-0 text-muted-foreground"
+        >
+          <RefreshCw />
+        </Button>
+      </Hint>
       <DropdownMenu>
         <DropdownMenuTrigger
           render={
@@ -250,16 +255,14 @@ function SourceRow({
               disabled={busy}
               className="shrink-0 text-muted-foreground"
             >
-              <Database />
+              <EllipsisVertical />
             </Button>
           }
         />
         <DropdownMenuContent align="end" side="bottom">
           <DropdownMenuItem onClick={onRefresh}>Refresh now</DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuItem onClick={onForget}>
-            Stop tracking the URL
-          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onForget}>Stop tracking</DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </li>

@@ -10,6 +10,7 @@ import {
   VolumeX,
 } from "lucide-react"
 import { CollectionsPanel } from "@/components/collections-panel"
+import { Hint } from "@/components/hint"
 import { HistoryPanel } from "@/components/history-panel"
 import { useServices } from "@/components/services"
 import { SourcesPanel } from "@/components/sources-panel"
@@ -73,8 +74,8 @@ export function LibraryPanel({ onOpened }: { onOpened: () => void }) {
           Appearance
         </span>
         <div className="flex shrink-0 items-center gap-1.5">
-          <SoundControl />
           <ThemeControl />
+          <SoundControl />
         </div>
       </div>
     </Tabs>
@@ -88,11 +89,11 @@ function SoundControl() {
   return (
     <Button
       variant="outline"
-      size="icon-sm"
+      size="icon"
       aria-label={sound ? "Turn sound off" : "Turn sound on"}
       aria-pressed={sound}
       onClick={() => preferences.setSound(!sound)}
-      className={cn("size-7", !sound && "text-muted-foreground")}
+      className={cn(!sound && "text-muted-foreground")}
     >
       {sound ? <Volume2 /> : <VolumeX />}
     </Button>
@@ -113,20 +114,21 @@ function ThemeControl() {
       {THEME_OPTIONS.map((option) => {
         const active = theme === option.value
         return (
-          <Button
-            key={option.value}
-            variant="ghost"
-            size="icon-sm"
-            aria-label={option.label}
-            aria-pressed={active}
-            onClick={() => setTheme(option.value)}
-            className={cn(
-              "size-7 text-muted-foreground",
-              active && "bg-muted text-foreground"
-            )}
-          >
-            <option.icon />
-          </Button>
+          <Hint key={option.value} label={option.label}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={option.label}
+              aria-pressed={active}
+              onClick={() => setTheme(option.value)}
+              className={cn(
+                "size-7 text-muted-foreground",
+                active && "bg-muted text-foreground"
+              )}
+            >
+              <option.icon />
+            </Button>
+          </Hint>
         )
       })}
     </fieldset>

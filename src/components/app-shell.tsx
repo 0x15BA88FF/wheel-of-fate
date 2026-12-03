@@ -1,10 +1,12 @@
 import { LibraryBig } from "lucide-react"
 import { useState } from "react"
 import { CollectionBreadcrumb } from "@/components/collection-breadcrumb"
+import { Hint } from "@/components/hint"
 import { LibraryPanel } from "@/components/library-panel"
 import { ResponsivePanel } from "@/components/responsive-panel"
 import { Button } from "@/components/ui/button"
 import { Toaster } from "@/components/ui/sonner"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { WorkingArea } from "@/components/working-area"
 import { useNavigation } from "@/hooks/use-navigation"
 
@@ -23,44 +25,48 @@ export function AppShell() {
   const [libraryOpen, setLibraryOpen] = useState(false)
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-background">
-      <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
-        {navigation === undefined ? (
-          <span className="min-w-0 flex-1 truncate px-2 text-sm font-semibold">
-            Wheel of Fate
-          </span>
-        ) : (
-          <CollectionBreadcrumb state={navigation} />
-        )}
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label="Library"
-          onClick={() => setLibraryOpen(true)}
-          className="shrink-0"
+    <TooltipProvider delay={450}>
+      <div className="flex h-svh flex-col overflow-hidden bg-background">
+        <header className="flex h-12 shrink-0 items-center gap-2 border-b border-border px-2 sm:px-3">
+          {navigation === undefined ? (
+            <span className="min-w-0 flex-1 truncate px-2 text-sm font-semibold">
+              Wheel of Fate
+            </span>
+          ) : (
+            <CollectionBreadcrumb state={navigation} />
+          )}
+          <Hint label="Library" side="bottom">
+            <Button
+              variant="outline"
+              size="icon-sm"
+              aria-label="Library"
+              onClick={() => setLibraryOpen(true)}
+              className="shrink-0"
+            >
+              <LibraryBig />
+            </Button>
+          </Hint>
+        </header>
+
+        <main
+          id="working-area"
+          aria-label="Working area"
+          className="flex min-h-0 flex-1 flex-col"
         >
-          <LibraryBig />
-        </Button>
-      </header>
+          <WorkingArea onOpenLibrary={() => setLibraryOpen(true)} />
+        </main>
 
-      <main
-        id="working-area"
-        aria-label="Working area"
-        className="flex min-h-0 flex-1 flex-col"
-      >
-        <WorkingArea onOpenLibrary={() => setLibraryOpen(true)} />
-      </main>
+        <ResponsivePanel
+          open={libraryOpen}
+          onOpenChange={setLibraryOpen}
+          title="Library"
+          description="Collections, sources and appearance."
+        >
+          <LibraryPanel onOpened={() => setLibraryOpen(false)} />
+        </ResponsivePanel>
 
-      <ResponsivePanel
-        open={libraryOpen}
-        onOpenChange={setLibraryOpen}
-        title="Library"
-        description="Collections, sources and appearance."
-      >
-        <LibraryPanel onOpened={() => setLibraryOpen(false)} />
-      </ResponsivePanel>
-
-      <Toaster position="bottom-left" />
-    </div>
+        <Toaster position="bottom-left" />
+      </div>
+    </TooltipProvider>
   )
 }

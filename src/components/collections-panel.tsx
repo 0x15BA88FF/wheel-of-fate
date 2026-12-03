@@ -5,6 +5,7 @@ import {
   CollectionDialog,
   type CollectionDraft,
 } from "@/components/collection-dialog"
+import { Hint } from "@/components/hint"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
 import {
@@ -153,15 +154,17 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
           <Plus />
           New collection
         </Button>
-        <Button
-          variant="outline"
-          size="icon-sm"
-          aria-label="Import a collection from a file or URL"
-          onClick={() => setAddOpen(true)}
-          className="shrink-0 text-muted-foreground"
-        >
-          <Upload />
-        </Button>
+        <Hint label="Import from a file or URL">
+          <Button
+            variant="outline"
+            size="icon-sm"
+            aria-label="Import a collection from a file or URL"
+            onClick={() => setAddOpen(true)}
+            className="shrink-0 text-muted-foreground"
+          >
+            <Upload />
+          </Button>
+        </Hint>
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col">

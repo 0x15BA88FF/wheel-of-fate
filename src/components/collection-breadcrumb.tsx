@@ -1,6 +1,7 @@
 import { ArrowLeft, ChevronRight } from "lucide-react"
 import { Fragment } from "react"
 import type { NavigationState } from "@/application/navigation/types"
+import { Hint } from "@/components/hint"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
 import { useAction } from "@/hooks/use-action"
@@ -20,16 +21,20 @@ export function CollectionBreadcrumb({ state }: { state: NavigationState }) {
 
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1">
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label="Go Back"
-        disabled={!state.canGoBack}
-        onClick={() => void run(() => navigation.goBack(), { readOnly: true })}
-        className="shrink-0 text-muted-foreground"
-      >
-        <ArrowLeft />
-      </Button>
+      <Hint label="Back" side="bottom">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label="Go Back"
+          disabled={!state.canGoBack}
+          onClick={() =>
+            void run(() => navigation.goBack(), { readOnly: true })
+          }
+          className="shrink-0 text-muted-foreground"
+        >
+          <ArrowLeft />
+        </Button>
+      </Hint>
       <nav
         aria-label="Breadcrumb"
         className="flex min-w-0 items-center gap-1 overflow-x-auto"

@@ -28,6 +28,7 @@ import {
   type WheelSound,
 } from "@/lib/wheel-sound"
 import { Confetti } from "./confetti"
+import { Hint } from "./hint"
 
 const CX = 100
 const CY = 100
@@ -251,82 +252,86 @@ export function WheelView({
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col p-3 sm:p-4">
-      <button
-        type="button"
-        onClick={() => void spin()}
-        disabled={!spinnable}
-        aria-label={
-          segments.length === 0
-            ? "Nothing to spin"
-            : busy
-              ? "Spinning"
-              : `Spin the wheel, ${segments.length} ${
-                  segments.length === 1 ? "entry" : "entries"
-                }`
-        }
-        className="flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default"
+      <Hint
+        label={segments.length === 0 ? "Add an entry to spin" : "Click to spin"}
       >
-        <svg
-          viewBox="0 0 200 200"
-          aria-hidden="true"
-          className="h-full max-h-full w-full max-w-full"
+        <button
+          type="button"
+          onClick={() => void spin()}
+          disabled={!spinnable}
+          aria-label={
+            segments.length === 0
+              ? "Nothing to spin"
+              : busy
+                ? "Spinning"
+                : `Spin the wheel, ${segments.length} ${
+                    segments.length === 1 ? "entry" : "entries"
+                  }`
+          }
+          className="flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default"
         >
-          <g
-            ref={spinGroup}
-            className={
-              spinning
-                ? "[transform-box:view-box] [transform-origin:center] transition-transform ease-[cubic-bezier(0.15,0.66,0.2,1)]"
-                : "[transform-box:view-box] [transform-origin:center]"
-            }
-            style={{
-              transform: `rotate(${rotation}deg)`,
-              transitionDuration: spinning
-                ? `${SPIN_DURATION_MS}ms`
-                : undefined,
-            }}
-            onTransitionEnd={handleTransitionEnd}
+          <svg
+            viewBox="0 0 200 200"
+            aria-hidden="true"
+            className="h-full max-h-full w-full max-w-full"
           >
-            {segments.length === 0 ? (
-              <circle
-                cx={CX}
-                cy={CY}
-                r={RADIUS}
-                fill="var(--muted)"
-                stroke="var(--border)"
-              />
-            ) : segments.length === 1 ? (
-              <circle
-                cx={CX}
-                cy={CY}
-                r={RADIUS}
-                fill={wheelColorVar(segments[0].colorIndex)}
-              />
-            ) : (
-              segments.map((segment) => (
-                <path
-                  key={segment.entry.id}
-                  d={segmentPath(segment.startDeg, segment.endDeg)}
-                  fill={wheelColorVar(segment.colorIndex)}
-                  // A 2px gap in the surface colour separates adjacent
-                  // fills, which is what lets neighbouring hues read apart.
-                  stroke="var(--background)"
-                  strokeWidth={2}
-                  strokeLinejoin="round"
+            <g
+              ref={spinGroup}
+              className={
+                spinning
+                  ? "[transform-box:view-box] [transform-origin:center] transition-transform ease-[cubic-bezier(0.15,0.66,0.2,1)]"
+                  : "[transform-box:view-box] [transform-origin:center]"
+              }
+              style={{
+                transform: `rotate(${rotation}deg)`,
+                transitionDuration: spinning
+                  ? `${SPIN_DURATION_MS}ms`
+                  : undefined,
+              }}
+              onTransitionEnd={handleTransitionEnd}
+            >
+              {segments.length === 0 ? (
+                <circle
+                  cx={CX}
+                  cy={CY}
+                  r={RADIUS}
+                  fill="var(--muted)"
+                  stroke="var(--border)"
                 />
-              ))
-            )}
-          </g>
-          <path
-            d={`M ${CX} ${CY - RADIUS + 14} L ${CX - 8} ${CY - RADIUS - 4} L ${
-              CX + 8
-            } ${CY - RADIUS - 4} Z`}
-            fill="var(--foreground)"
-            stroke="var(--background)"
-            strokeWidth={2}
-            strokeLinejoin="round"
-          />
-        </svg>
-      </button>
+              ) : segments.length === 1 ? (
+                <circle
+                  cx={CX}
+                  cy={CY}
+                  r={RADIUS}
+                  fill={wheelColorVar(segments[0].colorIndex)}
+                />
+              ) : (
+                segments.map((segment) => (
+                  <path
+                    key={segment.entry.id}
+                    d={segmentPath(segment.startDeg, segment.endDeg)}
+                    fill={wheelColorVar(segment.colorIndex)}
+                    // A 2px gap in the surface colour separates adjacent
+                    // fills, which is what lets neighbouring hues read apart.
+                    stroke="var(--background)"
+                    strokeWidth={2}
+                    strokeLinejoin="round"
+                  />
+                ))
+              )}
+            </g>
+            <path
+              d={`M ${CX} ${CY - RADIUS + 14} L ${CX - 8} ${CY - RADIUS - 4} L ${
+                CX + 8
+              } ${CY - RADIUS - 4} Z`}
+              fill="var(--foreground)"
+              stroke="var(--background)"
+              strokeWidth={2}
+              strokeLinejoin="round"
+            />
+          </svg>
+        </button>
+      </Hint>
 
       <Confetti burstKey={winner?.id} />
 

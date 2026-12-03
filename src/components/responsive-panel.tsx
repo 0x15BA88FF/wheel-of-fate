@@ -68,7 +68,7 @@ export function ResponsivePanel({
           panels open the same amount and the overflow scrolls inside. What
           is left above the drawer is the backdrop: tap it, or drag the
           handle down, to dismiss. */}
-      <DrawerContent className="[--drawer-content-height:68svh]">
+      <DrawerContent className="[--drawer-content-height:80svh]">
         {/* The swipe handle already supplies ~12px above this, so the
             header does not add its own top padding. */}
         <DrawerHeader className="px-3 pt-1 pb-2.5 text-left">

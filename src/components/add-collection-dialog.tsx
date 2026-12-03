@@ -182,7 +182,7 @@ export function AddCollectionDialog({
               aria-hidden="true"
               className="size-4 text-muted-foreground"
             />
-            <span className="font-medium">Upload a JSON File…</span>
+            <span className="font-medium">Upload a JSON File</span>
             <span className="text-xs text-muted-foreground">
               Pick a collection document from disk.
             </span>
@@ -198,7 +198,7 @@ export function AddCollectionDialog({
                 name="url"
                 value={url}
                 onChange={(event) => setUrl(event.target.value)}
-                placeholder="https://example.com/wheel.json…"
+                placeholder="https://example.com/wheel.json"
                 autoComplete="off"
                 spellCheck={false}
                 aria-label="Collection URL"

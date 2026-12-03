@@ -102,7 +102,7 @@ export function SourcesPanel() {
     })
 
   if (sources === undefined) {
-    return <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+    return <p className="px-3 py-3 text-sm text-muted-foreground">Loading</p>
   }
 
   if (loadError) {
@@ -255,7 +255,7 @@ function SourceRow({
           }
         />
         <DropdownMenuContent align="end" side="bottom">
-          <DropdownMenuItem onClick={onRefresh}>Refresh now…</DropdownMenuItem>
+          <DropdownMenuItem onClick={onRefresh}>Refresh now</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={onForget}>
             Stop tracking the URL

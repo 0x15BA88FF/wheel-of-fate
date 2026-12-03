@@ -200,3 +200,49 @@ export function formatShare(share: number): string {
   }
   return `${Math.round(percent)}%`
 }
+
+/** Where the pointer sits, in the same angle space as the segments. */
+export const POINTER_DEG = 270
+
+/** Keeps a landing clear of a segment edge, so it never looks ambiguous. */
+export const LANDING_EDGE_INSET_DEG = 4
+
+export function normalizeDeg(deg: number): number {
+  return ((deg % 360) + 360) % 360
+}
+
+/**
+ * An angle inside the segment, inset from both edges so the wheel can stop
+ * anywhere within the winning slice — including a near miss — without ever
+ * appearing to straddle a boundary. `fraction` is in `[0, 1)`.
+ *
+ * Cosmetic only. The winner is already decided by the selection service
+ * before this is called, so the fraction may come from `Math.random` and
+ * can never influence the odds.
+ */
+export function landingAngle(segment: WheelSegment, fraction: number): number {
+  const inset = Math.min(LANDING_EDGE_INSET_DEG, segment.sweepDeg / 3)
+  const usable = segment.sweepDeg - inset * 2
+  if (usable <= 0) {
+    return segment.midDeg
+  }
+  const clamped = Math.min(Math.max(fraction, 0), 0.999999)
+  return segment.startDeg + inset + clamped * usable
+}
+
+/**
+ * Which segment currently sits under the pointer, or -1.
+ *
+ * A segment drawn at wheel-angle `t` appears on screen at `t + rotation`,
+ * so the wheel-space angle beneath a fixed pointer is
+ * `POINTER_DEG - rotation`.
+ */
+export function segmentIndexAtPointer(
+  segments: readonly WheelSegment[],
+  rotationDeg: number
+): number {
+  const angle = normalizeDeg(POINTER_DEG - rotationDeg)
+  return segments.findIndex(
+    (segment) => angle >= segment.startDeg && angle < segment.endDeg
+  )
+}

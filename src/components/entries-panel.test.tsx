@@ -45,16 +45,27 @@ function stubActions(): EntryActions {
   }
 }
 
-function setup(entries: Entry[], busy = false) {
+function setup(
+  entries: Entry[],
+  options: {
+    busy?: boolean
+    skipped?: string[]
+    skipPastWinners?: boolean
+  } = {}
+) {
   const actions = stubActions()
+  const onSkipPastWinnersChange = vi.fn()
   render(
     <EntriesPanel
       state={navigationState(entries)}
       actions={actions}
-      busy={busy}
+      busy={options.busy ?? false}
+      skippedEntryIds={new Set(options.skipped ?? [])}
+      skipPastWinners={options.skipPastWinners ?? false}
+      onSkipPastWinnersChange={onSkipPastWinnersChange}
     />
   )
-  return { actions, user: userEvent.setup() }
+  return { actions, onSkipPastWinnersChange, user: userEvent.setup() }
 }
 
 const nested = (id: string, name: string, inner: Entry[]): Entry => ({
@@ -152,6 +163,9 @@ describe("EntriesPanel", () => {
         state={navigationState([])}
         actions={actions}
         busy={false}
+        skippedEntryIds={new Set()}
+        skipPastWinners={false}
+        onSkipPastWinnersChange={vi.fn()}
       />
     )
     const user = userEvent.setup()
@@ -176,8 +190,62 @@ describe("EntriesPanel", () => {
     expect(actions.add).not.toHaveBeenCalled()
   })
 
+  it("marks a skipped entry as already won, distinct from switched off", () => {
+    setup(
+      [
+        { id: "a", name: "Alpha" },
+        { id: "b", name: "Beta", enabled: false },
+      ],
+      { skipped: ["a"], skipPastWinners: true }
+    )
+
+    expect(screen.getByText("already won")).toBeTruthy()
+    expect(screen.getByText("off the wheel")).toBeTruthy()
+  })
+
+  it("leaves a skipped entry's own switch on, since nothing was persisted", () => {
+    setup([{ id: "a", name: "Alpha" }], {
+      skipped: ["a"],
+      skipPastWinners: true,
+    })
+
+    expect(
+      screen
+        .getByRole("switch", { name: "Enable Alpha" })
+        .getAttribute("aria-checked")
+    ).toBe("true")
+  })
+
+  it("reports how many entries are held back", () => {
+    setup(
+      [
+        { id: "a", name: "Alpha" },
+        { id: "b", name: "Beta" },
+      ],
+      { skipped: ["a", "b"], skipPastWinners: true }
+    )
+
+    expect(screen.getByText("2 held back")).toBeTruthy()
+  })
+
+  it("explains that entries can repeat while skipping is off", () => {
+    setup([{ id: "a", name: "Alpha" }])
+
+    expect(screen.getByText("Entries can win more than once")).toBeTruthy()
+  })
+
+  it("toggles skip past winners", async () => {
+    const { onSkipPastWinnersChange, user } = setup([
+      { id: "a", name: "Alpha" },
+    ])
+
+    await user.click(screen.getByRole("switch", { name: "Skip past winners" }))
+
+    expect(onSkipPastWinnersChange).toHaveBeenCalledWith(true)
+  })
+
   it("disables every control while a mutation is in flight", () => {
-    setup([{ id: "a", name: "Alpha" }], true)
+    setup([{ id: "a", name: "Alpha" }], { busy: true })
 
     // Base UI renders the switch as a span, so it carries aria-disabled
     // rather than the HTML disabled attribute.

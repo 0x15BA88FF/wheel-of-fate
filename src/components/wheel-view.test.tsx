@@ -11,6 +11,7 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { SelectionService } from "@/application/selection/selection-service"
 import type { Collection, Entry } from "@/domain/collection/types"
+import { createPreferenceStore } from "@/lib/preferences"
 import { type AppServices, ServicesProvider } from "./services"
 import { WheelView } from "./wheel-view"
 
@@ -46,7 +47,12 @@ function collection(entries: Entry[]): Collection {
  * the container is present so `useServices` is satisfied.
  */
 function servicesWith(selection: SelectionService): AppServices {
-  return { selection } as unknown as AppServices
+  // A real preference store: jsdom provides localStorage, and the sound it
+  // enables falls back to silence without an AudioContext.
+  return {
+    selection,
+    preferences: createPreferenceStore(),
+  } as unknown as AppServices
 }
 
 function setup(
@@ -236,7 +242,7 @@ describe("WheelView", () => {
     expect(wheel().hasAttribute("disabled")).toBe(true)
 
     await act(async () => {
-      await vi.advanceTimersByTimeAsync(4_000)
+      await vi.advanceTimersByTimeAsync(8_000)
     })
 
     expect(screen.getByText("Winner")).toBeTruthy()

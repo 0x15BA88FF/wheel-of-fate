@@ -13,6 +13,7 @@ import { DexieCollectionRepository } from "@/infrastructure/db/dexie-collection-
 import { DexieCollectionSourceRepository } from "@/infrastructure/db/dexie-collection-source-repository"
 import { DexieSelectionHistoryRepository } from "@/infrastructure/db/dexie-selection-history-repository"
 import { fetchJsonDocument } from "@/infrastructure/files/fetch-json"
+import { createPreferenceStore, type PreferenceStore } from "@/lib/preferences"
 import { createRevision, type Revision } from "@/lib/revision"
 
 /**
@@ -30,6 +31,7 @@ export interface AppServices {
   exports: CollectionExportService
   nested: NestedCollectionService
   sources: SourceService
+  preferences: PreferenceStore
   /** Shared "stored data changed" signal; see `useAction`. */
   revision: Revision
 }
@@ -57,6 +59,7 @@ function createAppServices(): AppServices {
     sources: new SourceService(sourceRepository, imports, {
       fetchJson: (url) => fetchJsonDocument(url),
     }),
+    preferences: createPreferenceStore(),
     revision: createRevision(),
   }
 }

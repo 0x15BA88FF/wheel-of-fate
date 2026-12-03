@@ -1,12 +1,23 @@
 import { cn } from "cn"
-import { Database, History, Library, Monitor, Moon, Sun } from "lucide-react"
+import {
+  Database,
+  History,
+  Library,
+  Monitor,
+  Moon,
+  Sun,
+  Volume2,
+  VolumeX,
+} from "lucide-react"
 import { CollectionsPanel } from "@/components/collections-panel"
 import { HistoryPanel } from "@/components/history-panel"
+import { useServices } from "@/components/services"
 import { SourcesPanel } from "@/components/sources-panel"
 import { useTheme } from "@/components/theme-provider"
 import { Button } from "@/components/ui/button"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { usePreferences } from "@/hooks/use-preferences"
 
 const THEME_OPTIONS = [
   { value: "light", label: "Light", icon: Sun },
@@ -38,6 +49,7 @@ export function LibraryPanel({ onOpened }: { onOpened: () => void }) {
           </TabsTrigger>
         </TabsList>
       </div>
+
       <Separator className="shrink-0" />
 
       <TabsContent
@@ -60,9 +72,30 @@ export function LibraryPanel({ onOpened }: { onOpened: () => void }) {
         <span className="text-xs font-medium text-muted-foreground">
           Appearance
         </span>
-        <ThemeControl />
+        <div className="flex shrink-0 items-center gap-1.5">
+          <SoundControl />
+          <ThemeControl />
+        </div>
       </div>
     </Tabs>
+  )
+}
+
+function SoundControl() {
+  const { preferences } = useServices()
+  const sound = usePreferences().sound
+
+  return (
+    <Button
+      variant="outline"
+      size="icon-sm"
+      aria-label={sound ? "Turn sound off" : "Turn sound on"}
+      aria-pressed={sound}
+      onClick={() => preferences.setSound(!sound)}
+      className={cn("size-7", !sound && "text-muted-foreground")}
+    >
+      {sound ? <Volume2 /> : <VolumeX />}
+    </Button>
   )
 }
 

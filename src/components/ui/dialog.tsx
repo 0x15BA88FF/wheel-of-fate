@@ -22,12 +22,21 @@ function DialogClose({ ...props }: DialogPrimitive.Close.Props) {
   return <DialogPrimitive.Close data-slot="dialog-close" {...props} />
 }
 
+/**
+ * `forceRender` is essential, not decorative: Base UI skips the backdrop
+ * entirely for a *nested* dialog (`enabled: forceRender || !nested`).
+ * Every dialog in this app is opened from inside the library sheet, which
+ * is itself a Base UI dialog, so without this they rendered with no scrim
+ * at all — nothing dimmed, nothing blocking the sheet behind, and no
+ * backdrop for an outside click to land on.
+ */
 function DialogOverlay({
   className,
   ...props
 }: DialogPrimitive.Backdrop.Props) {
   return (
     <DialogPrimitive.Backdrop
+      forceRender
       data-slot="dialog-overlay"
       className={cn(
         "fixed inset-0 isolate z-[60] bg-black/50 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",

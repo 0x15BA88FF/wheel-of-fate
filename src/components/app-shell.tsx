@@ -60,7 +60,7 @@ export function AppShell() {
         <LibraryPanel onOpened={() => setLibraryOpen(false)} />
       </ResponsivePanel>
 
-      <Toaster position="bottom-center" />
+      <Toaster position="bottom-left" />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { ListChecks } from "lucide-react"
-import { useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import type {
   CollectionRef,
   EntryRef,
@@ -21,6 +21,7 @@ import {
 import type { Entry } from "@/domain/collection/types"
 import { useAction } from "@/hooks/use-action"
 import { useIsDesktop } from "@/hooks/use-media-query"
+import { usePreferences } from "@/hooks/use-preferences"
 import { EntriesPanel, type EntryActions } from "./entries-panel"
 import { WheelView } from "./wheel-view"
 
@@ -40,12 +41,17 @@ export function CollectionView({ state }: { state: NavigationState }) {
     navigation,
     entries: entryService,
     nested: nestedService,
+    history: historyService,
+    preferences,
   } = useServices()
   const { run, pending } = useAction()
   const isDesktop = useIsDesktop()
   const [entriesOpen, setEntriesOpen] = useState(false)
   const [editingEntry, setEditingEntry] = useState<Entry>()
   const [flattenTarget, setFlattenTarget] = useState<Entry>()
+  const [wonEntryIds, setWonEntryIds] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
 
   // Addresses are derived from the navigation path so entry operations
   // always target the collection currently being viewed at its depth.
@@ -58,6 +64,51 @@ export function CollectionView({ state }: { state: NavigationState }) {
 
   const collection = state.currentCollection
   const entries = collection.entries
+  const skipPastWinners =
+    usePreferences().skipPastWinners[collection.id] === true
+
+  /**
+   * Which entries have already won this wheel. Read from history rather
+   * than written into the document, so turning the option off restores
+   * them immediately and nothing about the collection was modified.
+   */
+  const refreshWonEntries = useCallback(async () => {
+    if (!skipPastWinners) {
+      setWonEntryIds(new Set())
+      return
+    }
+    try {
+      const records = await historyService.getHistoryForCollection(
+        collection.id
+      )
+      setWonEntryIds(new Set(records.map((record) => record.entryId)))
+    } catch {
+      // Without history we simply hold nothing back.
+      setWonEntryIds(new Set())
+    }
+  }, [historyService, collection.id, skipPastWinners])
+
+  useEffect(() => {
+    void refreshWonEntries()
+  }, [refreshWonEntries])
+
+  // Only entries actually present here count; an id could also belong to a
+  // different wheel at another depth.
+  const skippedEntryIds = new Set(
+    entries
+      .filter((entry) => wonEntryIds.has(entry.id) && entry.enabled !== false)
+      .map((entry) => entry.id)
+  )
+
+  const effectiveCollection =
+    skippedEntryIds.size === 0
+      ? collection
+      : {
+          ...collection,
+          entries: entries.map((entry) =>
+            skippedEntryIds.has(entry.id) ? { ...entry, enabled: false } : entry
+          ),
+        }
 
   /** Runs a mutation, then republishes so the wheel and list both refresh. */
   const mutate = async (operation: () => Promise<unknown>, success?: string) =>
@@ -155,7 +206,18 @@ export function CollectionView({ state }: { state: NavigationState }) {
     return result.ok
   }
 
-  const panel = <EntriesPanel state={state} actions={actions} busy={pending} />
+  const panel = (
+    <EntriesPanel
+      state={state}
+      actions={actions}
+      busy={pending}
+      skippedEntryIds={skippedEntryIds}
+      skipPastWinners={skipPastWinners}
+      onSkipPastWinnersChange={(enabled) =>
+        preferences.setSkipPastWinners(collection.id, enabled)
+      }
+    />
+  )
 
   const flattenDialog = (
     <Dialog
@@ -220,7 +282,11 @@ export function CollectionView({ state }: { state: NavigationState }) {
   if (isDesktop) {
     return (
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_20rem]">
-        <WheelView collection={collection} onDescend={actions.enter} />
+        <WheelView
+          collection={effectiveCollection}
+          onDescend={actions.enter}
+          onWin={() => void refreshWonEntries()}
+        />
         <aside
           aria-label="Entries"
           className="flex min-h-0 flex-col border-l border-border"
@@ -235,7 +301,11 @@ export function CollectionView({ state }: { state: NavigationState }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <WheelView collection={collection} onDescend={actions.enter} />
+      <WheelView
+        collection={effectiveCollection}
+        onDescend={actions.enter}
+        onWin={() => void refreshWonEntries()}
+      />
       <div className="shrink-0 border-t border-border p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]">
         <Button
           variant="outline"

@@ -1,4 +1,4 @@
-import { History, Trash2, TriangleAlert } from "lucide-react"
+import { History, TriangleAlert } from "lucide-react"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
@@ -19,6 +19,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import type { SelectionHistoryRecord } from "@/domain/selection/types"
 import { useAction } from "@/hooks/use-action"
@@ -94,9 +95,10 @@ export function HistoryPanel() {
           />
         </div>
       )}
+      {openCollectionId !== undefined && <Separator className="shrink-0" />}
 
       {records === undefined ? (
-        <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+        <p className="px-3 py-3 text-sm text-muted-foreground">Loading</p>
       ) : loadError ? (
         <Empty>
           <EmptyHeader>
@@ -147,15 +149,14 @@ export function HistoryPanel() {
               ))}
             </ul>
           </ScrollArea>
-          <div className="shrink-0 border-t border-border p-2">
+          <div className="shrink-0 border-t border-border px-2 pt-2">
             <Button
-              variant="outline"
+              variant="destructive"
               size="sm"
               disabled={pending}
               onClick={() => setConfirmClear(true)}
-              className="w-full text-muted-foreground"
+              className="w-full"
             >
-              <Trash2 />
               Clear history
             </Button>
           </div>

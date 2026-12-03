@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { Download, EllipsisVertical, Library, Plus, Upload } from "lucide-react"
+import { EllipsisVertical, Library, Plus, Upload } from "lucide-react"
 import { useState } from "react"
 import {
   CollectionDialog,
@@ -166,7 +166,7 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
 
       <div className="flex min-h-0 flex-1 flex-col">
         {loading && collections.length === 0 ? (
-          <p className="px-3 text-sm text-muted-foreground">Loading…</p>
+          <p className="px-3 text-sm text-muted-foreground">Loading</p>
         ) : error !== undefined ? (
           <p className="px-3 text-sm text-destructive">{error}</p>
         ) : collections.length === 0 ? (
@@ -184,7 +184,7 @@ export function CollectionsPanel({ onOpened }: { onOpened: () => void }) {
           </Empty>
         ) : (
           <ScrollArea className="h-full">
-            <ul className="pb-3">
+            <ul className="p-3">
               {collections.map((collection) => (
                 <CollectionRow
                   key={collection.id}
@@ -340,12 +340,9 @@ function CollectionRow({
         />
         <DropdownMenuContent align="start" side="bottom">
           <DropdownMenuItem onClick={onOpen}>Open</DropdownMenuItem>
-          <DropdownMenuItem onClick={onRename}>Rename…</DropdownMenuItem>
+          <DropdownMenuItem onClick={onRename}>Rename</DropdownMenuItem>
           <DropdownMenuItem onClick={onDuplicate}>Duplicate</DropdownMenuItem>
-          <DropdownMenuItem onClick={onExport}>
-            <Download />
-            Export JSON
-          </DropdownMenuItem>
+          <DropdownMenuItem onClick={onExport}>Export JSON</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             onClick={onDelete}

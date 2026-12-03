@@ -3,7 +3,12 @@ import type { Entry } from "@/domain/collection/types"
 import {
   assignColorIndex,
   formatShare,
+  LANDING_EDGE_INSET_DEG,
+  landingAngle,
   layoutWheel,
+  normalizeDeg,
+  POINTER_DEG,
+  segmentIndexAtPointer,
   WHEEL_COLOR_COUNT,
   wheelColorVar,
 } from "./wheel-geometry"
@@ -299,5 +304,156 @@ describe("wheelColorVar", () => {
 
   it("wraps rather than emitting a property that does not exist", () => {
     expect(wheelColorVar(WHEEL_COLOR_COUNT)).toBe("var(--wheel-1)")
+  })
+})
+
+describe("landingAngle", () => {
+  const segment = (start: number, sweep: number) => ({
+    ...layoutWheel([entry("a")]).segments[0],
+    startDeg: start,
+    endDeg: start + sweep,
+    midDeg: start + sweep / 2,
+    sweepDeg: sweep,
+  })
+
+  it("lands inside the segment for any fraction", () => {
+    const s = segment(100, 60)
+
+    for (const fraction of [0, 0.01, 0.25, 0.5, 0.75, 0.99, 0.999999]) {
+      const angle = landingAngle(s, fraction)
+      expect(angle).toBeGreaterThan(s.startDeg)
+      expect(angle).toBeLessThan(s.endDeg)
+    }
+  })
+
+  it("stays clear of both edges", () => {
+    const s = segment(0, 90)
+
+    // A near miss should still read as a hit.
+    expect(landingAngle(s, 0)).toBeCloseTo(LANDING_EDGE_INSET_DEG)
+    expect(landingAngle(s, 0.999999)).toBeLessThanOrEqual(
+      s.endDeg - LANDING_EDGE_INSET_DEG
+    )
+  })
+
+  it("actually varies with the fraction, rather than always centring", () => {
+    const s = segment(0, 120)
+
+    // This is the whole point: the wheel must not always stop dead centre.
+    expect(landingAngle(s, 0.1)).not.toBeCloseTo(landingAngle(s, 0.9))
+    expect(landingAngle(s, 0.1)).toBeLessThan(landingAngle(s, 0.9))
+  })
+
+  it("keeps a sliver's landing inside it and near the centre", () => {
+    // The inset is capped at a third of the sweep, so even a 2 degree
+    // sliver keeps a usable band — the midDeg fallback in landingAngle is
+    // unreachable defensive code rather than this case.
+    const s = segment(10, 2)
+
+    for (const fraction of [0, 0.5, 0.99]) {
+      const angle = landingAngle(s, fraction)
+      expect(angle).toBeGreaterThan(s.startDeg)
+      expect(angle).toBeLessThan(s.endDeg)
+      expect(Math.abs(angle - s.midDeg)).toBeLessThan(s.sweepDeg / 2)
+    }
+  })
+
+  it("never produces a non-positive usable band, at any sweep", () => {
+    for (let sweep = 0.5; sweep <= 360; sweep += 0.5) {
+      const s = segment(0, sweep)
+      const angle = landingAngle(s, 0.5)
+      expect(angle).toBeGreaterThanOrEqual(0)
+      expect(angle).toBeLessThanOrEqual(sweep)
+    }
+  })
+
+  it("clamps a fraction outside the expected range", () => {
+    const s = segment(0, 90)
+
+    expect(landingAngle(s, -1)).toBeGreaterThanOrEqual(s.startDeg)
+    expect(landingAngle(s, 5)).toBeLessThan(s.endDeg)
+  })
+
+  it("covers the whole usable width across many draws", () => {
+    const s = segment(0, 180)
+    const angles = Array.from({ length: 200 }, (_, i) =>
+      landingAngle(s, i / 200)
+    )
+
+    const spread = Math.max(...angles) - Math.min(...angles)
+    // Most of the slice should be reachable, not just its middle.
+    expect(spread).toBeGreaterThan(s.sweepDeg * 0.8)
+  })
+})
+
+describe("segmentIndexAtPointer", () => {
+  it("finds the segment under the pointer at rest", () => {
+    const { segments } = layoutWheel([
+      entry("a"),
+      entry("b"),
+      entry("c"),
+      entry("d"),
+    ])
+
+    // At rotation 0 the pointer (270 degrees) sits in the fourth quarter.
+    expect(segmentIndexAtPointer(segments, 0)).toBe(3)
+  })
+
+  it("follows the wheel as it turns", () => {
+    const { segments } = layoutWheel([entry("a"), entry("b")])
+
+    // Rotating by a half turn swaps which half is under the pointer.
+    const atRest = segmentIndexAtPointer(segments, 0)
+    expect(segmentIndexAtPointer(segments, 180)).not.toBe(atRest)
+  })
+
+  it("is unaffected by whole extra turns", () => {
+    const { segments } = layoutWheel([entry("a"), entry("b"), entry("c")])
+
+    for (const turns of [1, 5, 8, 20]) {
+      expect(segmentIndexAtPointer(segments, 40 + turns * 360)).toBe(
+        segmentIndexAtPointer(segments, 40)
+      )
+    }
+  })
+
+  it("handles negative rotations", () => {
+    const { segments } = layoutWheel([entry("a"), entry("b"), entry("c")])
+
+    expect(segmentIndexAtPointer(segments, -40)).toBe(
+      segmentIndexAtPointer(segments, 320)
+    )
+  })
+
+  it("always finds a segment, so ticks never stall", () => {
+    const { segments } = layoutWheel(
+      Array.from({ length: 7 }, (_, i) => entry(`e${i}`, { weight: i + 1 }))
+    )
+
+    for (let rotation = 0; rotation < 720; rotation += 3) {
+      expect(segmentIndexAtPointer(segments, rotation)).not.toBe(-1)
+    }
+  })
+
+  it("reports -1 for an empty wheel", () => {
+    expect(segmentIndexAtPointer([], 0)).toBe(-1)
+  })
+
+  it("lands on the winning segment for the angle the spin targets", () => {
+    const { segments } = layoutWheel([
+      entry("a", { weight: 3 }),
+      entry("b"),
+      entry("c", { weight: 2 }),
+    ])
+
+    // The contract the spin relies on: aim at a landing angle inside a
+    // segment, and that segment is the one under the pointer.
+    for (const [index, segment] of segments.entries()) {
+      for (const fraction of [0, 0.3, 0.7, 0.999]) {
+        const landing = landingAngle(segment, fraction)
+        const rotation = normalizeDeg(POINTER_DEG - landing)
+        expect(segmentIndexAtPointer(segments, rotation)).toBe(index)
+      }
+    }
   })
 })

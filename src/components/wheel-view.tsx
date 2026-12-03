@@ -13,13 +13,27 @@ import type {
   SelectionOutcome,
   SelectionResult,
 } from "@/domain/selection/types"
-import { layoutWheel, wheelColorVar } from "@/lib/wheel-geometry"
+import { usePreferences } from "@/hooks/use-preferences"
+import {
+  landingAngle,
+  layoutWheel,
+  normalizeDeg,
+  POINTER_DEG,
+  segmentIndexAtPointer,
+  wheelColorVar,
+} from "@/lib/wheel-geometry"
+import {
+  createSilentSound,
+  createWheelSound,
+  type WheelSound,
+} from "@/lib/wheel-sound"
+import { Confetti } from "./confetti"
 
 const CX = 100
 const CY = 100
 const RADIUS = 90
-const SPIN_DURATION_MS = 3200
-const FULL_TURNS = 5
+const SPIN_DURATION_MS = 5600
+const FULL_TURNS = 8
 /**
  * How long after a spin should have finished to settle it anyway. The
  * transition event is the normal path, but it is not guaranteed to arrive —
@@ -28,8 +42,6 @@ const FULL_TURNS = 5
  * session.
  */
 const SETTLE_FALLBACK_MS = SPIN_DURATION_MS + 600
-/** The pointer sits at the top of the wheel; 270 degrees in SVG angles. */
-const POINTER_DEG = 270
 
 /**
  * The wheel for one collection.
@@ -47,10 +59,13 @@ const POINTER_DEG = 270
 export function WheelView({
   collection,
   onDescend,
+  onWin,
 }: {
   collection: Collection
   /** Descends into the winning entry's own wheel, when it has one. */
   onDescend?: (entryId: string) => void
+  /** Fired once a winner is committed, after any animation. */
+  onWin?: () => void
 }) {
   const { selection } = useServices()
   const [rotation, setRotation] = useState(0)
@@ -60,17 +75,16 @@ export function WheelView({
   const [reducedMotion, setReducedMotion] = useState(false)
   const pendingResult = useRef<SelectionResult | undefined>(undefined)
   const settleTimer = useRef<number | undefined>(undefined)
+  const spinGroup = useRef<SVGGElement | null>(null)
+  const sound = useRef<WheelSound | undefined>(undefined)
+  const soundEnabled = usePreferences().sound
+  // Held in a ref so celebrating does not depend on the caller's identity.
+  const onWinRef = useRef(onWin)
+  onWinRef.current = onWin
 
   const entries = collection.entries
   const layout = layoutWheel(entries)
   const segments = layout.segments
-  // Changes when the wheel's geometry changes, and not when a flag flips.
-  const signature = [
-    collection.id,
-    ...entries.map(
-      (entry) => `${entry.id}:${entry.enabled !== false}:${entry.weight ?? 1}`
-    ),
-  ].join("|")
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)")
@@ -80,18 +94,55 @@ export function WheelView({
     return () => query.removeEventListener("change", update)
   }, [])
 
-  // Reset when the wheel geometry changes — a different collection, or
-  // entries added, removed, reordered, re-weighted or toggled. Deliberately
-  // NOT on every new state object: `navigation.revalidate()` publishes a
-  // fresh snapshot after each edit, and keying on object identity meant
-  // every edit wiped the announced winner and snapped the wheel back to 0.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `signature` is the reset trigger
+  // Reset only when this is a different wheel.
+  //
+  // Deliberately not keyed on the entry set: `navigation.revalidate()`
+  // publishes a fresh snapshot after every edit, and resetting on that
+  // wiped the announced winner — which also broke "skip past winners",
+  // whose whole job is to change the entry set the moment someone wins.
+  // The rotation needs no reset either, because `targetRotation` works
+  // from whatever angle the wheel currently sits at.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: collection.id is the reset trigger, not a value the body reads
   useEffect(() => {
     pendingResult.current = undefined
     setSpinning(false)
     setRotation(0)
     setOutcome(undefined)
-  }, [signature])
+  }, [collection.id])
+
+  useEffect(() => {
+    sound.current?.dispose()
+    sound.current = soundEnabled ? createWheelSound() : createSilentSound()
+    return () => {
+      sound.current?.dispose()
+      sound.current = undefined
+    }
+  }, [soundEnabled])
+
+  // Ticks are driven off the wheel's real on-screen angle rather than a
+  // precomputed schedule, so they stay in step with the easing curve
+  // however the browser actually runs it.
+  useEffect(() => {
+    if (!spinning || segments.length < 2) {
+      return
+    }
+    const group = spinGroup.current
+    if (group === null) {
+      return
+    }
+    let frame = 0
+    let lastIndex = -1
+    const step = () => {
+      const index = segmentIndexAtPointer(segments, readRotation(group))
+      if (index !== -1 && lastIndex !== -1 && index !== lastIndex) {
+        sound.current?.tick()
+      }
+      lastIndex = index
+      frame = requestAnimationFrame(step)
+    }
+    frame = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(frame)
+  }, [spinning, segments])
 
   const busy = spinning || drawing
   const spinnable = segments.length > 0 && !busy
@@ -123,16 +174,20 @@ export function WheelView({
       setOutcome(drawn)
       return
     }
+    // Where inside the segment to stop. Cosmetic only — the winner was
+    // already decided by the selection service above, so Math.random is
+    // the right tool here and never touches the odds.
+    const landing = landingAngle(target, Math.random())
     if (reducedMotion) {
       // Still aim the pointer at the winner — announcing one entry while
       // the pointer sits over another is worse than no animation.
-      setRotation(normalizeDeg(POINTER_DEG - target.midDeg))
+      setRotation(normalizeDeg(POINTER_DEG - landing))
       setOutcome(drawn)
       return
     }
     pendingResult.current = drawn.result
     setSpinning(true)
-    setRotation(targetRotation(rotation, target.midDeg))
+    setRotation(targetRotation(rotation, landing))
     settleTimer.current = window.setTimeout(settle, SETTLE_FALLBACK_MS)
   }
 
@@ -153,6 +208,15 @@ export function WheelView({
       setOutcome({ kind: "selected", result })
     }
   }, [])
+
+  // Both settle paths end up here, as does the reduced-motion shortcut.
+  useEffect(() => {
+    if (outcome?.kind !== "selected") {
+      return
+    }
+    sound.current?.win()
+    onWinRef.current?.()
+  }, [outcome])
 
   const handleTransitionEnd = (event: TransitionEvent<SVGGElement>) => {
     if (!spinning || event.propertyName !== "transform") {
@@ -178,7 +242,6 @@ export function WheelView({
   const winningSegment = segments.find(
     (segment) => segment.entry.id === winner?.entryId
   )
-  const winningColor = winningSegment?.colorIndex
   // Decision 2: a win on an entry that holds a wheel is announced and
   // *offered*; descending is the user's choice, never automatic.
   const canDescend =
@@ -209,6 +272,7 @@ export function WheelView({
           className="h-full max-h-full w-full max-w-full"
         >
           <g
+            ref={spinGroup}
             className={
               spinning
                 ? "[transform-box:view-box] [transform-origin:center] transition-transform ease-[cubic-bezier(0.15,0.66,0.2,1)]"
@@ -264,28 +328,21 @@ export function WheelView({
         </svg>
       </button>
 
+      <Confetti burstKey={winner?.id} />
+
       {winner !== undefined && (
         <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-6">
           <div
             // Keyed on the selection event so a fresh win replays the
             // entrance instead of silently swapping the name.
             key={winner.id}
-            className="wheel-pop pointer-events-auto flex max-w-full flex-col items-center gap-2 border border-border bg-popover px-5 py-4 text-center shadow-xl"
+            className="wheel-pop pointer-events-auto flex w-64 max-w-full flex-col items-center gap-2 border border-border bg-popover px-5 py-4 text-center shadow-xl"
           >
             <span className="text-[0.65rem] font-medium tracking-[0.12em] text-muted-foreground uppercase">
               Winner
             </span>
-            <span className="flex min-w-0 items-center gap-2">
-              {winningColor !== undefined && (
-                <span
-                  aria-hidden="true"
-                  className="size-3 shrink-0"
-                  style={{ backgroundColor: wheelColorVar(winningColor) }}
-                />
-              )}
-              <span className="min-w-0 truncate font-heading text-xl font-semibold">
-                {winner.entry.name}
-              </span>
+            <span className="min-w-0 max-w-full truncate font-heading text-xl font-semibold">
+              {winner.entry.name}
             </span>
             <div className="flex items-center gap-1.5">
               {canDescend && (
@@ -337,8 +394,27 @@ function segmentPath(startDeg: number, endDeg: number): string {
   ].join(" ")
 }
 
-function normalizeDeg(deg: number): number {
-  return ((deg % 360) + 360) % 360
+/**
+ * The wheel's current on-screen rotation, read back from the DOM.
+ *
+ * Sampling the live transform keeps the detent ticks in step with the
+ * easing curve as the browser actually runs it, rather than against a
+ * schedule computed up front.
+ */
+function readRotation(element: SVGGElement): number {
+  const { transform } = getComputedStyle(element)
+  if (transform === "none" || transform === "") {
+    return 0
+  }
+  const values = transform
+    .slice(transform.indexOf("(") + 1, transform.lastIndexOf(")"))
+    .split(",")
+    .map(Number)
+  const [a, b] = values
+  if (!Number.isFinite(a) || !Number.isFinite(b)) {
+    return 0
+  }
+  return normalizeDeg((Math.atan2(b, a) * 180) / Math.PI)
 }
 
 /**

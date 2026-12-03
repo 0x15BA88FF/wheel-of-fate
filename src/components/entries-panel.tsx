@@ -1,11 +1,5 @@
 import { cn } from "cn"
-import {
-  ArrowDown,
-  ArrowUp,
-  EllipsisVertical,
-  Layers,
-  Plus,
-} from "lucide-react"
+import { ArrowDown, ArrowUp, EllipsisVertical, Plus } from "lucide-react"
 import { type FormEvent, useState } from "react"
 import type { NavigationState } from "@/application/navigation/types"
 import { Button } from "@/components/ui/button"
@@ -18,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { ScrollArea } from "@/components/ui/scroll-area"
+import { Separator } from "@/components/ui/separator"
 import { Switch } from "@/components/ui/switch"
 import type { Entry } from "@/domain/collection/types"
 import { formatShare, layoutWheel, wheelColorVar } from "@/lib/wheel-geometry"
@@ -49,10 +44,17 @@ export function EntriesPanel({
   state,
   actions,
   busy,
+  skippedEntryIds,
+  skipPastWinners,
+  onSkipPastWinnersChange,
 }: {
   state: NavigationState
   actions: EntryActions
   busy: boolean
+  /** Entries held back because they already won; see `skipPastWinners`. */
+  skippedEntryIds: ReadonlySet<string>
+  skipPastWinners: boolean
+  onSkipPastWinnersChange: (enabled: boolean) => void
 }) {
   const entries = state.currentCollection.entries
   const [draftName, setDraftName] = useState("")
@@ -79,21 +81,51 @@ export function EntriesPanel({
     }
   }
 
+  const skippedCount = entries.filter((entry) =>
+    skippedEntryIds.has(entry.id)
+  ).length
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex shrink-0 items-start justify-between gap-3 px-2.5 py-2">
+        <div className="min-w-0">
+          <span id="skip-past-winners-label" className="block text-xs">
+            Skip past winners
+          </span>
+          <span className="block text-xs text-muted-foreground">
+            {skipPastWinners
+              ? skippedCount === 0
+                ? "Nothing won yet"
+                : `${skippedCount} held back`
+              : "Entries can win more than once"}
+          </span>
+        </div>
+        <Switch
+          checked={skipPastWinners}
+          onCheckedChange={(checked: boolean) =>
+            onSkipPastWinnersChange(checked)
+          }
+          aria-labelledby="skip-past-winners-label"
+          disabled={busy}
+          className="mt-0.5 shrink-0"
+        />
+      </div>
+      <Separator className="shrink-0" />
+
       <ScrollArea className="min-h-0 flex-1">
         {entries.length === 0 ? (
           <p className="px-3 py-3 text-sm text-muted-foreground">
             No entries yet. Add the first one below.
           </p>
         ) : (
-          <ul className="p-2">
+          <ul>
             {entries.map((entry, index) => (
               <EntryRow
                 key={entry.id}
                 entry={entry}
                 share={byEntryId.get(entry.id)?.share}
                 colorIndex={byEntryId.get(entry.id)?.colorIndex}
+                skipped={skippedEntryIds.has(entry.id)}
                 isFirst={index === 0}
                 isLast={index === entries.length - 1}
                 busy={busy}
@@ -111,7 +143,7 @@ export function EntriesPanel({
         <Input
           value={draftName}
           onChange={(event) => setDraftName(event.target.value)}
-          placeholder="Add an entry…"
+          placeholder="Add an entry"
           aria-label="New entry name"
           autoComplete="off"
           disabled={busy}
@@ -119,11 +151,11 @@ export function EntriesPanel({
         />
         <Button
           type="submit"
-          size="icon-sm"
+          size="icon"
           variant="secondary"
           aria-label="Add entry"
           disabled={busy || adding || draftName.trim() === ""}
-          className="shrink-0"
+          className="shrink-0 border-border"
         >
           <Plus />
         </Button>
@@ -136,6 +168,7 @@ function EntryRow({
   entry,
   share,
   colorIndex,
+  skipped,
   isFirst,
   isLast,
   busy,
@@ -144,38 +177,35 @@ function EntryRow({
   entry: Entry
   share: number | undefined
   colorIndex: number | undefined
+  /** Held back by "skip past winners" rather than switched off by hand. */
+  skipped: boolean
   isFirst: boolean
   isLast: boolean
   busy: boolean
   actions: EntryActions
 }) {
-  const disabled = entry.enabled === false
+  const off = entry.enabled === false || skipped
   const nested = entry.collection
   const insideCount = nested?.entries.length
 
   return (
-    <li className="group flex items-center gap-2 px-1.5 hover:bg-muted/60">
+    // The segment colour is the row's left edge rather than a chip, so the
+    // legend reads down the side of the list.
+    <li
+      className="group flex items-start gap-2 border-l-2 py-2 pr-1 pl-2.5 hover:bg-muted/60"
+      style={{
+        borderLeftColor:
+          colorIndex === undefined
+            ? "var(--border)"
+            : wheelColorVar(colorIndex),
+      }}
+    >
       <Switch
-        checked={!disabled}
+        checked={entry.enabled !== false}
         onCheckedChange={(checked) => actions.toggle(entry.id, checked)}
         aria-label={`Enable ${entry.name}`}
         disabled={busy}
-        className="shrink-0"
-      />
-
-      {/* The legend swatch. Disabled entries get an outline instead of a
-          fill, because they carry no segment on the wheel. */}
-      <span
-        aria-hidden="true"
-        className={cn(
-          "size-3 shrink-0",
-          colorIndex === undefined && "border border-border"
-        )}
-        style={
-          colorIndex === undefined
-            ? undefined
-            : { backgroundColor: wheelColorVar(colorIndex) }
-        }
+        className="mt-1 shrink-0"
       />
 
       <button
@@ -185,29 +215,25 @@ function EntryRow({
           nested === undefined ? actions.edit(entry) : actions.enter(entry.id)
         }
         disabled={busy}
-        className="min-w-0 flex-1 py-2 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="min-w-0 flex-1 text-left outline-none focus-visible:ring-1 focus-visible:ring-ring"
       >
         <span
           className={cn(
             "block truncate text-sm",
-            disabled && "text-muted-foreground"
+            off && "text-muted-foreground"
           )}
         >
           {entry.name}
         </span>
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
-          {disabled ? (
+          {skipped ? (
+            <span>already won</span>
+          ) : entry.enabled === false ? (
             <span>off the wheel</span>
           ) : (
             <span>{share === undefined ? "—" : formatShare(share)}</span>
           )}
-          {insideCount !== undefined && (
-            <span className="flex items-center gap-1">
-              <span aria-hidden="true">·</span>
-              <Layers aria-hidden="true" className="size-3" />
-              {insideCount} inside
-            </span>
-          )}
+          {insideCount !== undefined && <span>· {insideCount} inside</span>}
         </span>
       </button>
 
@@ -219,7 +245,7 @@ function EntryRow({
               size="icon-sm"
               aria-label={`Actions for ${entry.name}`}
               disabled={busy}
-              className="shrink-0 text-muted-foreground opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 lg:aria-expanded:opacity-100"
+              className="mt-0.5 shrink-0 text-muted-foreground opacity-100 lg:opacity-0 lg:group-hover:opacity-100 lg:focus-visible:opacity-100 lg:aria-expanded:opacity-100"
             >
               <EllipsisVertical />
             </Button>
@@ -232,7 +258,7 @@ function EntryRow({
             </DropdownMenuItem>
           )}
           <DropdownMenuItem onClick={() => actions.edit(entry)}>
-            Edit…
+            Edit
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => actions.duplicate(entry.id)}>
             Duplicate
@@ -240,13 +266,11 @@ function EntryRow({
           <DropdownMenuSeparator />
           {nested === undefined ? (
             <DropdownMenuItem onClick={() => actions.convertToWheel(entry)}>
-              <Layers />
-              Turn into a wheel
+              Add inner
             </DropdownMenuItem>
           ) : (
             <DropdownMenuItem onClick={() => actions.removeWheel(entry)}>
-              <Layers />
-              Remove inner wheel…
+              Remove inner
             </DropdownMenuItem>
           )}
           <DropdownMenuSeparator />

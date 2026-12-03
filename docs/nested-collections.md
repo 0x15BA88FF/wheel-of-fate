@@ -24,7 +24,7 @@ complete and tested; no new domain or application code was needed.
 | Open an entry's wheel           | Click the row, or row menu -> Open |
 | Build inside it                 | The same editor, one level down    |
 | Leave it                        | Back button, or a breadcrumb link  |
-| Remove an inner wheel           | Row menu -> Remove inner wheel…    |
+| Remove an inner wheel           | Row menu -> Remove inner wheel     |
 
 Nesting works at any depth: an entry inside an inner wheel can itself
 become a wheel, because every operation is addressed by an `EntryRef`

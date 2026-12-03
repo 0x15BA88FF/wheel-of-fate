@@ -85,6 +85,34 @@ work. There is no browser/E2E runner.
   provider's storage key (`"theme"`) and class names, so **change the two
   together**.
 
+## UI conventions
+
+The owner enforces these by hand, so write them this way first time:
+
+- **No ellipsis characters.** "Rename", not "Rename…"; "Loading", not
+  "Loading…"; plain placeholders.
+- **No icons inside `DropdownMenuItem`s.** Text only.
+- **Terse labels** ("Add inner", not "Turn into a wheel").
+- Destructive actions use `variant="destructive"`.
+- **No `rounded-*` classes in app code** — the style is square
+  (decision 5).
+
+## Base UI traps
+
+- **A nested dialog gets no backdrop unless you ask for one.**
+  `Dialog.Backdrop` is `enabled: forceRender || !nested`, and every dialog
+  in this app opens from inside the library sheet — itself a dialog. Without
+  `forceRender` they render with no scrim, nothing blocking the sheet
+  behind, and no backdrop for an outside click to land on. Both
+  `ui/dialog.tsx` and `ui/sheet.tsx` pass it; `ui/dialog.test.tsx` locks
+  it down.
+- Base UI's `onCheckedChange` passes `(checked, eventDetails)`. Wrap it
+  rather than forwarding a handler straight through, or the second argument
+  leaks into your own component's API.
+- Base UI renders `Switch` as a `<span role="switch">`, so it carries
+  `aria-disabled`/`aria-checked` rather than the HTML attributes, and a
+  `<label>` cannot be bound to it — use `aria-labelledby`.
+
 ## Product invariants (easy to violate)
 
 - **Entry identity is `id` (per collection), never the name.** IDs must be
@@ -202,6 +230,10 @@ phase boundary**. Do not chain phases.
 - **5** Polish and ship. _(done — `docs/polish-and-ship.md`)_
 
 All five phases are complete. Further work is new scope, not a continuation.
+
+Since then, by request: a square restyle (decision 5), colour-coded
+segments, and the reward loop plus "skip past winners" in
+`docs/wheel-feel.md`.
 
 ### Built but not yet surfaced in the UI
 

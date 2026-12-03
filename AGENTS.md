@@ -3,9 +3,24 @@
 ## Project
 
 "wheel-of-fate" — a client-only spinning-wheel decision app for navigating
-hierarchical collections (see `SPEC.md` for the full product/implementation
-spec; it is the authoritative source for domain rules). No backend, no router,
-no tests yet. Current code is a UI skeleton (resizable sidebar, theme toggle).
+hierarchical collections. No backend, no router; suitable for static hosting.
+
+The domain and application layers are complete and tested. The UI is being
+built out in phases (see "Roadmap" below).
+
+### Where the spec lives
+
+There is **no `SPEC.md`**. Earlier notes and the files in `docs/` refer to one
+as "the authoritative source for domain rules", but it has never existed in
+this repository — it is absent from the working tree and from every commit.
+Do not cite it as authority.
+
+The sources of record are:
+
+- `docs/*.md` — one document per completed task, describing the architecture
+  and guarantees of the layer it covers. These are accurate.
+- `src/domain/collection/collection.schema.json` — the document format.
+- The "Product invariants" and "Decisions" sections below.
 
 ## Commands
 
@@ -17,12 +32,14 @@ bun install        # deps (bun.lock)
 bun run dev        # Vite dev server
 bun run build      # tsc -b && vite build  (build also typechecks)
 bun run typecheck  # tsc --noEmit
+bun run test       # vitest run
+bun run test:watch # vitest
 bun run check      # biome check .
 bun run check:fix  # biome check --write .  (format + lint + organize imports)
 ```
 
-There is no test runner configured yet. The SPEC plans Vitest/Playwright, but
-don't assume they exist until added.
+Tests are Vitest over `fake-indexeddb`; `bun run check` and `bun run test`
+should both be clean before finishing work. There is no browser/E2E runner.
 
 ## Toolchain quirks
 
@@ -43,33 +60,83 @@ don't assume they exist until added.
   no `tailwind.config.js`).
 - **The shadcn setup is the Base UI variant, not Radix**: components in
   `src/components/ui/*` wrap `@base-ui/react` primitives and use `render={}`
-  props (see `button.tsx`, `app-sidebar.tsx`) instead of Radix-style
-  `asChild`. When adding components, use the shadcn CLI (`components.json`
-  style is `base-luma`) or mimic the existing Base UI wrappers; do not copy
-  Radix examples from the web.
+  props (see `button.tsx`) instead of Radix-style `asChild`. When adding
+  components, use the shadcn CLI (`components.json` style is `base-luma`) or
+  mimic the existing Base UI wrappers; do not copy Radix examples from the web.
+- `@base-ui/react` ships a full `Drawer` (with `swipeDirection`, `snapPoints`,
+  a drag `handle` and a `swipe-area`) alongside `Dialog`. Reach for these
+  before adding any sheet/drawer dependency — none is needed.
 - Icons: lucide-react. Class merging via `cn` (tailwind-merge +
   clsx), `cva` for variants. `tw-animate-css` for animations.
 - Dark mode is a `dark` class variant (`@custom-variant dark`), toggled by
   `ThemeProvider`.
 
-## Product-spec invariants (easy to violate)
-
-These come from `SPEC.md`; violating them is the most likely failure mode:
+## Product invariants (easy to violate)
 
 - **Entry identity is `id` (per collection), never the name.** IDs must be
-  unique within their immediate collection; use compound
-  (collectionId, entryId) identity for local overrides.
-- Imported/remote collections are **structurally read-only**. Local
-  customizations (enabled/weight) live in a separate override store and are
-  never written into source documents; effective values are computed at
-  read time and never persisted.
+  unique within their immediate collection.
+- Entry IDs are unique only _within their immediate parent_, so entries at
+  depth are addressed by a container chain (`CollectionRef` / `EntryRef`),
+  never by ID alone.
+- Every mutation runs load → `structuredClone` → mutate → validate whole
+  draft → one transactional write. Reads hand out detached clones.
+- `enabled` / `weight` defaults (`true` / `1`) are applied **at read time**;
+  stored documents only carry these keys when explicitly set.
 - Remote sources are refreshed **only manually**; a failed refresh must
   never replace the last valid cached document (commit atomically after
-  fetch + validate + reconcile).
-- Override reconciliation matches on entry ID: preserve overrides for
-  surviving IDs, drop overrides for removed/changed IDs, never infer that a
-  renamed-ID entry is the "same" entry.
-- Selection (weighted, respects enabled, applied to _effective_ values) must
-  be decided **before/independent of** wheel animation.
-- Don't add a `metadata` field to the collection schema or a backend/CRUD
+  fetch + validate).
+- Selection (weighted, respects enabled) must be decided **before and
+  independent of** wheel animation.
+- Don't add a `metadata` field to the collection schema, or a backend/CRUD
   proxy to bypass CORS.
+
+### Retired invariant
+
+An earlier version of this file required that imported collections be
+structurally read-only, with local `enabled`/`weight` customizations held in a
+**separate override store** and never written into source documents. **That
+requirement is withdrawn** (see Decision 3). `EntryService.setEntryEnabled` and
+`setEntryWeight` writing directly into the stored document is now correct and
+intended. The "source-defined" wording on `enabled`/`weight` in
+`collection.schema.json` is a leftover from that design.
+
+## Decisions
+
+Settled with the project owner on 2026-12-03:
+
+1. **Navigation** — a sheet/drawer on _all_ viewport sizes, one component tree:
+   a bottom drawer with snap points on mobile, a right-hand sheet on desktop.
+   There is no persistent desktop sidebar; `use-sidebar-resize` is removed.
+   The working area holds only the wheel and its editor.
+2. **Sub-wheels** — a spin landing on an entry that holds a nested collection
+   announces the winner and _offers_ to descend. It never auto-descends and
+   never auto-re-spins.
+3. **Overrides** — no override store. An import is a local copy the user edits
+   freely. Refreshing a collection from a URL must warn that local edits will
+   be discarded.
+4. **Segments** — wheel arc size is proportional to each entry's share of total
+   weight, so the wheel tells the truth about the odds. Needs a minimum
+   readable arc, with labels moved outside the arc when they cannot fit.
+
+## Roadmap
+
+Work proceeds one phase at a time, and **stops for the owner's review at every
+phase boundary**. Do not chain phases.
+
+- **0** Reconcile docs, baseline commit. _(done)_
+- **1** Responsive shell: sheet/drawer layout, toast layer, a mutation seam so
+  service failures become visible.
+- **2** Create and edit wheels — the visual editor. The primary feature.
+- **3** Nested collections — surface `NestedCollectionService` in the UI.
+- **4** Sources, export and selection history.
+- **5** Polish and ship.
+
+### Built but not yet surfaced in the UI
+
+Fully implemented and tested, with no controls anywhere — wire these up rather
+than writing anything new: `CollectionExportService`, the whole of
+`NestedCollectionService`, `SelectionHistoryService`, and on `EntryService`
+everything except `setEntryEnabled` (`addEntry`, `editEntry`, `setEntryWeight`,
+`deleteEntry`, `duplicateEntry`, `reorderEntries`). On `CollectionService`:
+`createCollection`, `renameCollection`, `editCollectionDescription`,
+`getCollectionWithDefaults`.

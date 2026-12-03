@@ -4,7 +4,47 @@
     <meta charset="UTF-8">
     <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <meta
+      name="theme-color"
+      content="#ffffff"
+      media="(prefers-color-scheme: light)"
+    >
+    <meta
+      name="theme-color"
+      content="#0a0a0a"
+      media="(prefers-color-scheme: dark)"
+    >
+    <meta
+      name="description"
+      content="Create and spin customisable decision wheels. Works offline, stores everything in your browser."
+    >
     <title>Wheel of Fate</title>
+    <script>
+    /*
+     * Applies the stored theme before the first paint. ThemeProvider does
+     * the same thing, but only once React has mounted, which left
+     * dark-mode users with a flash of the light theme on every load.
+     *
+     * Deliberately duplicates ThemeProvider's storage key and class names
+     * — keep the two in step.
+     */
+    ;(() => {
+      try {
+        const stored = localStorage.getItem("theme")
+        const dark = window.matchMedia("(prefers-color-scheme: dark)").matches
+        const theme =
+          stored === "light" || stored === "dark"
+            ? stored
+            : dark
+              ? "dark"
+              : "light"
+        document.documentElement.classList.add(theme)
+      } catch {
+        /* Private mode can deny localStorage; the default theme is fine. */
+      }
+    })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -165,9 +165,36 @@
   animation: wheel-pop 320ms cubic-bezier(0.2, 0.9, 0.25, 1) both;
 }
 
+/*
+ * One reduced-motion policy for the whole app.
+ *
+ * The blanket rule tames the animations that come from the component style
+ * (sheet, drawer, dialog, toast), which do not honour the preference on
+ * their own. `!important` is load-bearing here: these have to beat
+ * Tailwind's own duration utilities and the inline transition duration the
+ * wheel sets, which a plain declaration would lose to.
+ *
+ * Safe for the wheel specifically: its spin branches on the same
+ * preference in JS and never starts a CSS transition in that mode, so this
+ * cannot strand it waiting for a `transitionend` that will never fire —
+ * and a settle timer backs that up regardless.
+ */
 @media (prefers-reduced-motion: reduce) {
   .wheel-pop {
     animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: must beat Tailwind duration utilities */
+    animation-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must beat Tailwind duration utilities */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: must beat the wheel's inline transition duration */
+    transition-duration: 1ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: overrides any scroll-behavior utility */
+    scroll-behavior: auto !important;
   }
 }
 

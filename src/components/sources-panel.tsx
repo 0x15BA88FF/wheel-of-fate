@@ -42,6 +42,7 @@ export function SourcesPanel() {
   const { collections } = useCollections()
   const { run, pending } = useAction()
   const [sources, setSources] = useState<CollectionSource[]>()
+  const [loadError, setLoadError] = useState(false)
   const [confirmTarget, setConfirmTarget] = useState<CollectionSource>()
 
   const subscribe = useCallback(
@@ -58,11 +59,13 @@ export function SourcesPanel() {
       .then((listed) => {
         if (!cancelled) {
           setSources(listed)
+          setLoadError(false)
         }
       })
       .catch(() => {
         if (!cancelled) {
           setSources([])
+          setLoadError(true)
         }
       })
     return () => {
@@ -100,6 +103,22 @@ export function SourcesPanel() {
 
   if (sources === undefined) {
     return <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+  }
+
+  if (loadError) {
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <TriangleAlert />
+          </EmptyMedia>
+          <EmptyTitle>Sources could not be loaded</EmptyTitle>
+          <EmptyDescription>
+            Local storage is unavailable. Your collections are unaffected.
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
+    )
   }
 
   if (sources.length === 0) {

@@ -1,4 +1,4 @@
-import { History, Trash2 } from "lucide-react"
+import { History, Trash2, TriangleAlert } from "lucide-react"
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
@@ -35,6 +35,7 @@ export function HistoryPanel() {
   const navigation = useNavigation()
   const { run, pending } = useAction()
   const [records, setRecords] = useState<SelectionHistoryRecord[]>()
+  const [loadError, setLoadError] = useState(false)
   const [thisCollectionOnly, setThisCollectionOnly] = useState(false)
   const [confirmClear, setConfirmClear] = useState(false)
 
@@ -58,11 +59,13 @@ export function HistoryPanel() {
       .then((loaded) => {
         if (!cancelled) {
           setRecords(loaded)
+          setLoadError(false)
         }
       })
       .catch(() => {
         if (!cancelled) {
           setRecords([])
+          setLoadError(true)
         }
       })
     return () => {
@@ -94,6 +97,18 @@ export function HistoryPanel() {
 
       {records === undefined ? (
         <p className="px-3 py-3 text-sm text-muted-foreground">Loading…</p>
+      ) : loadError ? (
+        <Empty>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <TriangleAlert />
+            </EmptyMedia>
+            <EmptyTitle>History could not be loaded</EmptyTitle>
+            <EmptyDescription>
+              Local storage is unavailable. Your collections are unaffected.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       ) : records.length === 0 ? (
         <Empty>
           <EmptyHeader>

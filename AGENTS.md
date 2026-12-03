@@ -38,8 +38,12 @@ bun run check      # biome check .
 bun run check:fix  # biome check --write .  (format + lint + organize imports)
 ```
 
-Tests are Vitest over `fake-indexeddb`; `bun run check` and `bun run test`
-should both be clean before finishing work. There is no browser/E2E runner.
+Tests are Vitest. Service and repository suites run in the default node
+environment over `fake-indexeddb`; component suites opt into a DOM with a
+`// @vitest-environment jsdom` pragma at the top of the file and use
+`@testing-library/react`. `bun run check`, `bun run typecheck`,
+`bun run test` and `bun run build` should all be clean before finishing
+work. There is no browser/E2E runner.
 
 ## Toolchain quirks
 
@@ -76,7 +80,10 @@ should both be clean before finishing work. There is no browser/E2E runner.
 - Icons: lucide-react. Class merging via `cn` (tailwind-merge +
   clsx), `cva` for variants. `tw-animate-css` for animations.
 - Dark mode is a `dark` class variant (`@custom-variant dark`), toggled by
-  `ThemeProvider`.
+  `ThemeProvider`. An inline script in `index.html` applies the stored
+  theme before the first paint to avoid a flash; it duplicates the
+  provider's storage key (`"theme"`) and class names, so **change the two
+  together**.
 
 ## Product invariants (easy to violate)
 
@@ -155,7 +162,21 @@ patches have to be re-applied afterwards, and `bun run check` catches both:
 The registry also ships an unused `import * as React` in some files, which
 trips `noUnusedImports`; `bun run check:fix` removes it.
 
-## Test gotcha: Dexie and fake-indexeddb
+## Test gotchas
+
+### testing-library cleanup
+
+Vitest is not configured with `globals`, so `@testing-library/react` does
+**not** register its own cleanup. A component test file needs an explicit
+`afterEach(cleanup)`, or renders accumulate and every query fails with
+"found multiple elements".
+
+Two more, both already commented where they bite: `userEvent`'s internal
+delays deadlock against `vi.useFakeTimers()` (use `fireEvent` inside
+`act` instead), and jsdom has no `matchMedia`, which the wheel reads for
+reduced motion — stub it.
+
+### Dexie and fake-indexeddb
 
 Dexie snapshots `globalThis.indexedDB` when its module is first evaluated,
 so `fake-indexeddb` has to be installed **before any import path reaches
@@ -178,12 +199,15 @@ phase boundary**. Do not chain phases.
   _(done — `docs/nested-collections.md`)_
 - **4** Sources, export and selection history. _(done —
   `docs/sources-export-history.md`)_
-- **5** Polish and ship.
+- **5** Polish and ship. _(done — `docs/polish-and-ship.md`)_
+
+All five phases are complete. Further work is new scope, not a continuation.
 
 ### Built but not yet surfaced in the UI
 
 Fully implemented and tested, with no controls anywhere — wire these up rather
-Only `CollectionService.getCollectionWithDefaults` is still unused.
+Only `CollectionService.getCollectionWithDefaults` is still unused — it is
+redundant with `layoutWheel`, which applies the same read-time defaults.
 `EntryService` and the rest of `CollectionService` were wired in Phase 2,
 `NestedCollectionService` in Phase 3, and `CollectionExportService` plus
 `SelectionHistoryService` in Phase 4.

@@ -1,5 +1,11 @@
 import { Layers } from "lucide-react"
-import { type TransitionEvent, useEffect, useRef, useState } from "react"
+import {
+  type TransitionEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
 import { useServices } from "@/components/services"
 import { Button } from "@/components/ui/button"
 import type { Collection } from "@/domain/collection/types"
@@ -14,6 +20,14 @@ const CY = 100
 const RADIUS = 90
 const SPIN_DURATION_MS = 3200
 const FULL_TURNS = 5
+/**
+ * How long after a spin should have finished to settle it anyway. The
+ * transition event is the normal path, but it is not guaranteed to arrive —
+ * a backgrounded tab or an interrupted transition can swallow it, and
+ * without a fallback the wheel would stay disabled for the rest of the
+ * session.
+ */
+const SETTLE_FALLBACK_MS = SPIN_DURATION_MS + 600
 /** The pointer sits at the top of the wheel; 270 degrees in SVG angles. */
 const POINTER_DEG = 270
 
@@ -45,6 +59,7 @@ export function WheelView({
   const [outcome, setOutcome] = useState<SelectionOutcome>()
   const [reducedMotion, setReducedMotion] = useState(false)
   const pendingResult = useRef<SelectionResult | undefined>(undefined)
+  const settleTimer = useRef<number | undefined>(undefined)
 
   const entries = collection.entries
   const layout = layoutWheel(entries)
@@ -118,11 +133,14 @@ export function WheelView({
     pendingResult.current = drawn.result
     setSpinning(true)
     setRotation(targetRotation(rotation, target.midDeg))
+    settleTimer.current = window.setTimeout(settle, SETTLE_FALLBACK_MS)
   }
 
-  const handleTransitionEnd = (event: TransitionEvent<SVGGElement>) => {
-    if (!spinning || event.propertyName !== "transform") {
-      return
+  /** Idempotent: whichever of the two paths arrives first wins. */
+  const settle = useCallback(() => {
+    if (settleTimer.current !== undefined) {
+      clearTimeout(settleTimer.current)
+      settleTimer.current = undefined
     }
     const result = pendingResult.current
     pendingResult.current = undefined
@@ -134,7 +152,24 @@ export function WheelView({
     if (result !== undefined) {
       setOutcome({ kind: "selected", result })
     }
+  }, [])
+
+  const handleTransitionEnd = (event: TransitionEvent<SVGGElement>) => {
+    if (!spinning || event.propertyName !== "transform") {
+      return
+    }
+    settle()
   }
+
+  // Never leave a timer running past this wheel.
+  useEffect(
+    () => () => {
+      if (settleTimer.current !== undefined) {
+        clearTimeout(settleTimer.current)
+      }
+    },
+    []
+  )
 
   const winner =
     outcome !== undefined && outcome.kind === "selected"
@@ -166,7 +201,7 @@ export function WheelView({
                   segments.length === 1 ? "entry" : "entries"
                 }`
         }
-        className="flex min-h-0 flex-1 cursor-pointer items-center justify-center outline-none disabled:cursor-default"
+        className="flex min-h-0 flex-1 cursor-pointer items-center justify-center rounded-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:cursor-default"
       >
         <svg
           viewBox="0 0 200 200"

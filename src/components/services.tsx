@@ -61,9 +61,21 @@ function createAppServices(): AppServices {
   }
 }
 
-export function ServicesProvider({ children }: { children: ReactNode }) {
+export function ServicesProvider({
+  children,
+  services,
+}: {
+  children: ReactNode
+  /**
+   * Overrides the browser-backed services. Only for tests: it lets a
+   * component be rendered without opening a real IndexedDB database.
+   */
+  services?: AppServices
+}) {
   const servicesRef = useRef<AppServices | undefined>(undefined)
-  if (servicesRef.current === undefined) {
+  if (services !== undefined) {
+    servicesRef.current = services
+  } else if (servicesRef.current === undefined) {
     servicesRef.current = createAppServices()
   }
   return (
